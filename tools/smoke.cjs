@@ -284,6 +284,19 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 1b. demo.html (the autopilot used for real-GPU checks on the desktop) boots and plays.
+  try {
+    const { ctx, page, errors } = await open(browser, BASE + 'demo.html', { viewport: { width: 1280, height: 720 } });
+    const t0 = await page.evaluate(() => window.__tugline.world.t);
+    await page.waitForFunction((t) => window.__tugline.world.t > t + 2, t0, { timeout: 60000 }).catch(() => {});
+    const t1 = await page.evaluate(() => window.__tugline.world.t);
+    const game = await page.evaluate(() => document.body.dataset.game);
+    check('demo: demo.html boots and the autopilot plays', t1 > t0 + 2 && game === 'sandbox' && errors.length === 0, `${game}, sim ${t0.toFixed(1)} -> ${t1.toFixed(1)} s, errors ${errors.length}${errors[0] ? ': ' + errors[0] : ''}`);
+    await ctx.close();
+  } catch (e) {
+    check('demo: demo.html boots and the autopilot plays', false, String(e.message).split('\n')[0]);
+  }
+
   // 2. 2D view never downloads three.js.
   {
     const { ctx, page, errors, requested } = await open(browser, BASE + '?view=2d', { viewport: { width: 1280, height: 720 } });

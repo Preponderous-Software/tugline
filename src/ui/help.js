@@ -58,16 +58,16 @@ export function createHelp(root, chip, { getMode }) {
   function open() {
     render();
     panel.hidden = false;
-    chip.setAttribute('aria-expanded', 'true');
+    chip?.setAttribute('aria-expanded', 'true');
     panel.querySelector('.resume').focus();
   }
   function close() {
     panel.hidden = true;
-    chip.setAttribute('aria-expanded', 'false');
+    chip?.setAttribute('aria-expanded', 'false');
   }
   const toggle = () => (panel.hidden ? open() : close());
 
-  chip.addEventListener('click', toggle);
+  chip?.addEventListener('click', toggle); // pages without the chip (demo.html) still get H
   panel.addEventListener('click', (e) => {
     if (e.target.closest('.close, .resume')) close();
   });
