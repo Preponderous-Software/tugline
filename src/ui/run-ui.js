@@ -57,7 +57,7 @@ function icon(id) {
   return `<svg viewBox="-12 0 136 60" aria-hidden="true"><defs><marker id="a" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#7fd8ff"/></marker></defs>${parts[id] || tug}</svg>`;
 }
 
-export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
+export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, controlsHint }) {
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = new URL('./run-ui.css', import.meta.url).href;
@@ -109,6 +109,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
   let cardsAt = 0;
   let overTimer = 0;
   let pendingCards = 0;
+  let hinted = false; // the controls toast shows on the first run of a visit
   let lastResult = null;
   let focusIdx = -1;
   const padPrev = [];
@@ -148,6 +149,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     lastResult = null;
     setGame('run');
     chip.textContent = 'End run';
+    if (!hinted && controlsHint) hud.say(controlsHint(), 5); // the sandbox has the coach instead
+    hinted = true;
     // The 'wave' event for wave 1 was emitted inside startRun and is still in w.events.
   }
   function toSandbox() {

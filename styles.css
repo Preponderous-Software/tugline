@@ -38,6 +38,7 @@ body[data-mode='touch'] .reel { display: flex; }
 
 .toast { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translate(-50%, -12px); max-width: min(560px, calc(100vw - 180px)); padding: 10px 16px; border-radius: 12px; background: rgba(20, 18, 16, 0.8); border: 1px solid var(--line); font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 4; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+body[data-game='menu'] .toast { display: none; } /* the start screen covers the arena; nothing should show through it */
 @media (max-width: 560px) { .toast { top: auto; bottom: 112px; max-width: calc(100vw - 32px); } }
 
 .drag { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 2; }

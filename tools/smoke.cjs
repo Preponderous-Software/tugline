@@ -524,6 +524,8 @@ async function grabFlow(page, label, shot) {
       await page.waitForTimeout(60);
       await touch('touchEnd', []);
     };
+    const toastOnMenu = await page.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => t.classList.contains('show') && getComputedStyle(t).display !== 'none'));
+    check('phone: no toast shows through the start screen', !toastOnMenu);
     await snap(page, { path: path.join(OUT, 'phone-start.png') });
     const sb = await page.locator('#start-run').boundingBox();
     check('phone run: Start run is a big tap target', sb.height >= 64 && sb.width >= 240, `${sb.width.toFixed(0)}x${sb.height.toFixed(0)}`);

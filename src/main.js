@@ -26,13 +26,21 @@ const fx = createFx();
 const hud = createHud(app);
 let view = null;
 
+// One line on the controls for the device in use; shown when a run starts, since the start screen
+// covers the arena (and its toasts) at boot.
+const HINTS = {
+  mouse: 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out. Space grabs and throws.',
+  touch: 'Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.',
+  pad: 'Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws.',
+};
+const controlsHint = () => HINTS[document.body.dataset.mode] || HINTS.mouse;
+
 const input = createInput(stage, {
   screenToWorld: (sx, sy) => view?.screenToWorld(sx, sy) ?? null,
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
     document.body.dataset.mode = m;
-    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws.', 4);
-    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.', 4);
+    if (m !== 'mouse' && document.body.dataset.game !== 'menu') hud.say(HINTS[m], 4);
   },
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
@@ -58,6 +66,7 @@ const runUi = createRunUi(app, {
   },
   sandboxWorld,
   hud,
+  controlsHint,
 });
 
 function savedView() {
@@ -151,10 +160,4 @@ window.__tugline = {
 
 await setView(savedView(), false);
 document.getElementById('boot')?.remove();
-hud.say(
-  document.body.dataset.mode === 'touch'
-    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.'
-    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out. Space grabs and throws.',
-  6,
-);
 requestAnimationFrame(frame);
