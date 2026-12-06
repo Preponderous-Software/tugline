@@ -188,6 +188,20 @@ async function grabFlow(page, label, shot) {
   let g3 = g2;
   for (let i = 0; i < 4 && !g3.free; i++) {
     await circleMouse(page, 0.4, 7);
+    // Fixture: this step is about an empty hook, so park any salvage that is in reach (often the
+    // piece just thrown, still drifting slowly beside the tug) well away first.
+    await page.evaluate(() => {
+      const w = window.__tugline.world;
+      for (const d of w.debris) {
+        const dx = d.x - w.ship.x;
+        const dy = d.y - w.ship.y;
+        const r = Math.hypot(dx, dy) || 1;
+        if (r < 12) {
+          d.x = d.px = w.ship.x + (dx / r) * 14;
+          d.y = d.py = w.ship.y + (dy / r) * 14;
+        }
+      }
+    });
     const before = await actions(page);
     await page.mouse.down({ button: 'middle' });
     await page.mouse.up({ button: 'middle' });
