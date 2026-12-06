@@ -96,7 +96,9 @@ export function createHud(root) {
       }
     }
 
-    if (world) updateTags(world, view, dt);
+    // No tags behind the start / game-over menus.
+    if (world && document.body.dataset.game !== 'menu') updateTags(world, view, dt);
+    else for (const [id, el] of tagEls) (el.remove(), tagEls.delete(id));
 
     const d = input.state.mode === 'touch' ? input.state.drag : null;
     drag.style.display = d ? 'block' : 'none';
