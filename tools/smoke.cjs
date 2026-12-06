@@ -392,6 +392,7 @@ async function grabFlow(page, label, shot) {
     for (let i = 0; i < 6 && !(await grabState(page)).free; i++) await tapGrab();
     // Read the state straight away: a drifting head re-latches by itself after a short while.
     const g2 = await grabState(page);
+    const freeLabel = await page.textContent('#grab-btn');
     await snap(page, { path: path.join(OUT, 'phone-grab-free.png') });
     let home = !(await grabState(page)).free;
     if (!home) {
@@ -401,6 +402,7 @@ async function grabFlow(page, label, shot) {
         .then(() => true, () => false);
     }
     check('phone: tapping Grab while the head is out recalls it', g2.free && home, `was free ${g2.free}, back ${home}`);
+    check('phone: the Grab button reads Recall while the head is out', !g2.free || freeLabel === 'Recall', `free ${g2.free}, label ${freeLabel}`);
     await page.tap('#tune-btn');
     await page.waitForTimeout(200);
     await snap(page, { path: path.join(OUT, 'phone-tune.png') });

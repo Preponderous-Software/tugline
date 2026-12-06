@@ -45,7 +45,16 @@ const input = createInput(stage, {
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
 input.bindReelButton(document.getElementById('reel-out'), -1);
-input.bindGrabButton(document.getElementById('grab-btn')); // GRAB HOOK
+const grabBtn = document.getElementById('grab-btn');
+input.bindGrabButton(grabBtn); // GRAB HOOK
+/** The touch Grab button names what a tap will do now, and lights up when salvage is in reach. */
+function updateGrabBtn() {
+  const g = world.grab;
+  if (!g || !grabBtn) return;
+  const label = g.held ? 'Throw' : g.free ? 'Recall' : 'Grab';
+  if (grabBtn.textContent !== label) grabBtn.textContent = label;
+  grabBtn.classList.toggle('ready', !!g.target);
+}
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
 const coach = createCoach(app);
@@ -135,6 +144,7 @@ function frame(now) {
     view.render(world, fx, dt);
     hud.update(dt, view, input, world);
     coach.update(dt, world, input.state.mode);
+    updateGrabBtn();
   }
   runUi.update(dt, view); // run mode
   perf.frames++;
