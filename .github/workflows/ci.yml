@@ -1,5 +1,4 @@
-# Unit tests, vendor check and the headless Playwright playtest. Inline (not the shared
-# reusable workflow) so localci can run it on this private repo when hosted runs are refused.
+# Unit tests, vendor check and the headless Playwright playtest.
 name: CI
 
 on:

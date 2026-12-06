@@ -4,12 +4,16 @@ A physics toy and the start of a game. You fly a salvage tug, and a heavy head s
 
 Tugline is inspired by how *Arcanorum* (Bored.com, 2009) and *Hammerfight* (2009) feel. The setting, art and code are original.
 
-Status: **prototype, v0.2 in progress.** One arena with a sandbox (five practice hulks, a sparring post, seven pieces of salvage to grab) and a wave run (see **Runs**). Private repo: Preponderous-Software/tugline.
+Status: **prototype, v0.2 in progress.** One arena with a sandbox (five practice hulks, a sparring post, seven pieces of salvage to grab) and a wave run (see **Runs**).
 
 ## Play it
 
+Online: **https://tugline.play.danielstephenson.dev**
+
+Or run it from a clone:
+
 ```sh
-cd /root/tugline
+git clone https://github.com/Preponderous-Software/tugline && cd tugline
 python3 -m http.server 8800 --bind 127.0.0.1   # then open http://localhost:8800/
 ```
 
@@ -24,6 +28,8 @@ The engine is a spring with a force cap. Every input device sets an **offset**, 
 | Mouse + keyboard | Point where you want to be | Hold left button / scroll up | Hold right button / scroll down | **Space** or middle click |
 | Touch | Drag from wherever your finger lands; lift to brake | Hold **Reel in** | Hold **Reel out** | Tap **Grab** |
 | Gamepad | Left stick | RT | LT | A |
+
+**Help and pause:** press **H**, **?** or **Esc** (or the **?** chip in the corner) to pause and open How to play; press it again to carry on. A run also pauses when the window loses focus.
 
 **Reeling in** while the head is swinging makes it spin faster, the way a figure skater speeds up by pulling their arms in. Swing wide on a long chain, then reel in just before you hit.
 
@@ -55,7 +61,7 @@ The start screen offers **Start run** and **Sandbox**. Sandbox is the practice a
 - **Daily seed:** the seed is today's date, so everyone gets the same run that day. The best 10 scores are kept in this browser's localStorage (`tugline.best.v1`).
 - **URL parameters for testing:** `?seed=anything` sets the seed, and `?quick=1` makes every wave a single weak enemy. Quick runs keep their scores in a separate table.
 
-The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/game/run.js` holds the waves, upgrades, seeds and score table, as pure logic. `src/ui/run-ui.js` and `run-ui.css` hold the screens, the cards and the off-screen pointers. `src/view/run-2d.js` and `run-3d.js` draw the enemies. The run plugs into the world through `world.plugins`, which is empty in the sandbox. `node tools/run-bot.mjs [seed]` runs a crude bot through a whole run and prints how each wave went.
+The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/game/run.js` holds the waves, upgrades, seeds and score table, as pure logic. `src/ui/run-ui.js` and `run-ui.css` hold the screens, the cards and the off-screen pointers. `src/view/run-2d.js` and `run-3d.js` draw the enemies. The run plugs into the world through `world.plugins`, which is empty in the sandbox. `node tools/run-bot.mjs [seed] [quick]` runs a crude bot through a whole run and prints how each wave went.
 
 ## How it works
 
@@ -68,7 +74,7 @@ The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/gam
 - `src/view/three-view.js` and `src/view/canvas-view.js`: two views of the same flat world. In 3D, the world lies on the y = 0 plane.
 - `src/sim/debris.js`, `src/sim/grab.js`, `src/sim/phys.js`: the salvage, the grab/throw/recall rules and the small helpers they share (including the swept-circle test). `world.js` calls into them at the points marked `GRAB HOOK`.
 - `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `grab` is true on the tick after a press, not while it's held.
-- `src/ui/`: the contextual HUD (damage numbers, short toasts, the touch drag line) and the Tune panel.
+- `src/ui/`: the contextual HUD (aim ring, name tags, damage numbers, short toasts, the touch drag line), the Tune panel, How to play (`help.js`), the first-run coach line (`coach.js`) and the run screens (`run-ui.js`).
 
 ### Starting numbers (ship radius = 1 m)
 
@@ -91,6 +97,8 @@ npm test                    # simulation, grab, gravity, enemies and runs
 tools/check.sh              # unit tests, vendor check and the headless browser playtest, one command
 ```
 
+The browser playtest needs Playwright and Chromium: `npm install --no-save playwright@1.61.1 && npx playwright install chromium` (CI uses the same versions and Node 22). `tools/setup.sh` turns on a pre-commit hook that runs the unit tests. `demo.html` is an autopilot demo with an fps readout, for checking a real GPU.
+
 `tools/smoke.cjs` drives real input against the running game:
 - **Desktop:** mouse circles that must land hits, reeling with left and right click, a Tune slider that must change the physics, the 2D/3D switch and that it's remembered.
 - **Grab, in both views:** fly to salvage and press Space to grab it, swing, Space to throw it, middle click to throw the head, and hold left click until it re-latches.
@@ -107,4 +115,6 @@ Planned, not built yet:
 2. **Grab stunned enemies**, not just salvage (salvage grabbing, throwing and head recall are built).
 3. **Run balance** from real play. The headless bot (`tools/run-bot.mjs`) never reels in, usually dies around wave 3, and struggles with turret buoys.
 
-Open decisions for the owner: repository and licence (MIT code and CC0 art are the usual defaults), and whether and when it goes on the arcade.
+## License
+
+The code is [MIT](LICENSE). The art (the icon in `tools/icon.ico` and the inline SVG favicon) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Sounds are generated in code. three.js r170 is vendored in `vendor/three` under its own MIT license (`vendor/three/LICENSE`).

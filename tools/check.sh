@@ -10,7 +10,7 @@ if ! npm test --silent >"$log" 2>&1; then cat "$log"; rm -f "$log"; exit 1; fi
 grep -E '^# (pass|fail)' "$log" | tr '\n' ' '; echo "(unit)"; rm -f "$log"
 tools/check-vendor.sh
 [ "${1:-}" = --unit ] && exit 0
-export PW="${PW:-/root/casework/node_modules/playwright}"
+export PW="${PW:-}"   # path to a playwright package; empty means require('playwright')
 export LANE="tugline-check-$$"
 base=$(tools/dev.sh start)
 trap 'tools/dev.sh stop' EXIT

@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Opens Tugline in its own browser window. No GitHub or sign-in: it copies the current files
+rem The author's Windows launcher (optional): opens Tugline in its own browser window. No GitHub or sign-in: it copies the current files
 rem from the clone in WSL (or plays the last copy if WSL isn't running), serves them on this PC
 rem only, and opens Chrome in an app window. Set TL_SRC to use a different folder.
 rem Options:
@@ -40,7 +40,7 @@ curl.exe -s -o NUL "http://127.0.0.1:%TL_PORT%/index.html" || (
 )
 :up
 
-rem Chrome app window with its own profile. Vulkan avoids a Direct3D shader crash seen on this PC.
+rem Chrome app window with its own profile. Vulkan avoids a Direct3D shader crash seen on some GPUs.
 set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if exist "%CHROME%" (
     start "" "%CHROME%" --user-data-dir="%LOCALAPPDATA%\Programs\Tugline\chrome" --no-first-run --no-default-browser-check --use-angle=vulkan --start-maximized --app="%URL%"

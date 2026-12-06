@@ -67,7 +67,7 @@ export function createHelp(root, chip, { getMode }) {
   }
   const toggle = () => (panel.hidden ? open() : close());
 
-  chip?.addEventListener('click', toggle); // pages without the chip (demo.html) still get H
+  chip?.addEventListener('click', toggle); // a page without the chip still gets H
   panel.addEventListener('click', (e) => {
     if (e.target.closest('.close, .resume')) close();
   });
