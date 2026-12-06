@@ -168,9 +168,11 @@ async function grabFlow(page, label, shot) {
   await page.keyboard.press('Space');
   // Wait for the game to act on the key (a fixed sleep is flaky on a busy machine).
   await page.waitForFunction(() => window.__tugline.world.grab.held, null, { timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(150); // let the mass blend in
+  // Let the mass blend in (100 ms of game time; waited on, since sim time can lag real time).
+  await page.waitForFunction(() => window.__tugline.world.grab.blend >= 1, null, { timeout: 5000 }).catch(() => {});
   const g1 = await grabState(page);
-  check(`${label}: Space grabs debris in reach and its mass joins the head`, reached && g1.held !== null && g1.headMass > 0.9, `reached ${reached}, held ${g1.heldKind}, head mass ${g1.headMass.toFixed(2)} kg`);
+  const want = await page.evaluate(() => { const w = window.__tugline.world; return w.p.headMass + (w.grab.held ? w.grab.held.m : 0); });
+  check(`${label}: Space grabs debris in reach and its mass joins the head`, reached && g1.held !== null && Math.abs(g1.headMass - want) < 1e-6, `reached ${reached}, held ${g1.heldKind}, head mass ${g1.headMass.toFixed(2)} of ${want.toFixed(2)} kg`);
   await circleMouse(page, 2.5, 7);
   await snap(page, { path: path.join(OUT, `${shot}-held.png`) });
   const throwsBefore = (await grabState(page)).throws;
