@@ -162,6 +162,8 @@ test('the twin head is a second chain that also deals damage', () => {
   th.px = th.x + 20 * h;
   run(w, { ox: 0, oy: 0 }, 0.05);
   assert.ok(e.hp < e.maxHp, 'twin head did no damage');
+  run(w, { ox: 0, oy: 0 }, 0.5);
+  assert.ok(th.cool <= 0, 'twin head hit cooldown never ran out');
 });
 
 test('the sandbox is untouched: no plugins, no enemies', () => {

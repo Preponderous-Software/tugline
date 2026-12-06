@@ -1,5 +1,6 @@
 // 2D fallback view: top-down canvas drawing of the same world. Never loads three.js.
 import { heat } from '../fx.js';
+import { drawRunBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
 
 export function createCanvasView(container) {
   const canvas = document.createElement('canvas');
@@ -102,6 +103,8 @@ export function createCanvasView(container) {
       ctx.arc(X(sp.head.x), Y(sp.head.y), sp.head.r * cam.ppm, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    drawRunBodies(ctx, world, fx, X, Y, cam.ppm); // run mode only; no-op in the sandbox
 
     // Trail.
     const tr = fx.trail;

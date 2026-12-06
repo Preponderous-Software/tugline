@@ -164,6 +164,9 @@ test('death ends the run and freezes the tug', () => {
   const wave = run.wave;
   tick(w, 5);
   assert.equal(run.wave, wave);
+  const e = spawnEnemy(w, 'turret', 5, 5);
+  damageEnemy(w, e, 30, { vn: 20 });
+  assert.equal(Math.round(w.score), run.score, 'score changed after the run ended');
 });
 
 test('killing the boss wins the run', () => {

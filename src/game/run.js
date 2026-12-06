@@ -18,6 +18,7 @@ export const WAVES = [
 ];
 
 const HEAL_BETWEEN_WAVES = 35;
+const RUN_HP = 150;
 
 /**
  * Upgrades. Each changes how the physics behaves rather than adding a flat stat.
@@ -203,6 +204,7 @@ export function startRun(w, run) {
   w.spinners = [];
   installEnemies(w);
   applyParam(w, 'shipRegen', 0); // no regen in a run
+  applyParam(w, 'shipHp', RUN_HP); // a sturdier hull to make up for it
   w.ship.hp = w.p.shipHp;
   w.run = run;
   if (!w.plugins.includes(runPlugin)) w.plugins.push(runPlugin);
@@ -225,7 +227,9 @@ function beginWave(w, run, n) {
   let list = mixList(mix);
   if (run.quick) list = list.slice(0, 1);
   run.queue = list;
-  kit.emit(w, { type: 'wave', n, of: run.waves, boss: !!mix.boss, mix: { ...mix } });
+  const shown = {}; // what actually spawns (quick runs trim the list)
+  for (const t of list) shown[t] = (shown[t] || 0) + 1;
+  kit.emit(w, { type: 'wave', n, of: run.waves, boss: !!mix.boss, mix: shown });
 }
 
 function spawnAtEdge(w, run, type) {
@@ -281,6 +285,7 @@ export function abandonRun(w) {
 
 function endRun(w, run, won) {
   run.phase = 'over';
+  w.scoreLocked = true; // enemies may keep bumping into each other; the score is final
   run.result = won ? 'victory' : 'dead';
   run.score = Math.round(w.score);
   run.offers = null;

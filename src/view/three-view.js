@@ -3,6 +3,7 @@
 // from the +z side, so screen-down matches world +y in both views.
 import * as THREE from 'three';
 import { heat } from '../fx.js';
+import { createRunMeshes } from './run-3d.js'; // run mode: enemies, shots, twin head
 
 const ORANGE = 0xffa040;
 const COOL = 0x7fd8ff;
@@ -195,6 +196,8 @@ export function createThreeView(container) {
     return g;
   }
 
+  const runMeshes = createRunMeshes(scene); // run mode only
+
   // Sparks and rings.
   const MAX_SPARKS = 500;
   const sparkPos = new Float32Array(MAX_SPARKS * 3);
@@ -308,6 +311,9 @@ export function createThreeView(container) {
     trailGeo.attributes.color.needsUpdate = true;
 
     // Hulks: squash on hit, darken with damage, hide when broken.
+    // A run world has no hulks or posts: hide any left over from the sandbox world.
+    for (const g of hulks.values()) g.visible = false;
+    for (const g of posts.values()) g.root.visible = g.arm.visible = g.head.visible = false;
     for (const d of world.dummies) {
       const g = hulk(d);
       g.visible = !d.dead;
@@ -324,6 +330,7 @@ export function createThreeView(container) {
 
     for (const sp of world.spinners) {
       const g = post(sp);
+      g.root.visible = g.arm.visible = g.head.visible = true;
       const hx = sp.head.x;
       const hy = sp.head.y;
       g.head.position.set(hx, 0.3, hy);
@@ -334,6 +341,8 @@ export function createThreeView(container) {
       g.arm.scale.x = Math.hypot(hx - sp.cx, hy - sp.cy);
       g.arm.rotation.y = Math.atan2(-(hy - sp.cy), hx - sp.cx);
     }
+
+    runMeshes.update(world, fx, dt); // run mode only; no-op in the sandbox
 
     // Sparks.
     const sp = fx.sparks;

@@ -119,14 +119,24 @@ export function tickEnemies(w, dt) {
         // Telegraph: brake and line up, then charge where the ship was.
         f = { x: -v.x * e.m * 4, y: -v.y * e.m * 4 };
         if (e.timer <= 0) {
+          // Lead the target: aim where the ship will be when the skiff gets there (~12 m/s).
+          const sv = velocity(s, h);
+          const lead = Math.min(0.8, d / 12);
+          const lx = s.x + sv.x * lead - e.x;
+          const ly = s.y + sv.y * lead - e.y;
+          const ld = Math.hypot(lx, ly) || 1;
           e.state = 'charge';
           e.timer = T.chargeFor;
-          e.cx = ux;
-          e.cy = uy;
+          e.cx = lx / ld;
+          e.cy = ly / ld;
           emit(w, { type: 'charge', id: e.id, x: e.x, y: e.y });
         }
       } else if (e.state === 'charge') {
-        f = { x: e.cx * T.charge, y: e.cy * T.charge };
+        // Mostly committed to the line it picked, with a little homing.
+        const hx = e.cx * 0.75 + ux * 0.25;
+        const hy = e.cy * 0.75 + uy * 0.25;
+        const hn = Math.hypot(hx, hy) || 1;
+        f = { x: (hx / hn) * T.charge, y: (hy / hn) * T.charge };
         if (e.timer <= 0) {
           e.state = 'recover';
           e.timer = 0.9;
@@ -135,7 +145,7 @@ export function tickEnemies(w, dt) {
         f = { x: -ux * T.thrust * 0.4, y: -uy * T.thrust * 0.4 };
         if (e.timer <= 0) {
           e.state = 'approach';
-          e.timer = 0.6;
+          e.timer = 1.6; // breather between charges
         }
       } else {
         f = steer(s.x - ux * 6, s.y - uy * 6, 12, T.thrust);
@@ -170,6 +180,7 @@ export function tickEnemies(w, dt) {
     e.fx = f.x;
     e.fy = f.y;
   }
+  for (const fl of w.extraFlails) if (fl.head.cool > 0) fl.head.cool -= dt;
   for (const sh of w.shots) sh.life -= dt;
   w.shots = w.shots.filter((sh) => sh.life > 0 && !sh.dead);
   if (w.enemies.some((e) => e.dead)) w.enemies = w.enemies.filter((e) => !e.dead);
@@ -249,7 +260,7 @@ export function damageEnemy(w, e, dmg, { vn = 0, x = e.x, y = e.y, nx = 0, ny = 
   if (dmg >= 8) e.stun = Math.max(e.stun, 0.35);
   w.hitstop = Math.max(w.hitstop, hitstopMs(dmg, p));
   const mult = credit ? hitMultiplier(vn) : 0;
-  const pts = Math.round(dmg * mult);
+  const pts = w.scoreLocked ? 0 : Math.round(dmg * mult); // locked once a run ends
   w.score += pts;
   let best = false;
   if (credit) {

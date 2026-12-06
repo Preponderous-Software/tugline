@@ -1,0 +1,95 @@
+/* Run mode: start screen, wave banner, upgrade cards, game over, off-screen pointers.
+   Loaded by src/ui/run-ui.js so styles.css stays untouched. */
+
+/* What shows in each mode. */
+body[data-game='menu'] .reel,
+body[data-game='menu'] #menu-btn,
+body[data-game='run'] #tune-btn,
+body[data-game='run'] .tune { display: none !important; }
+
+.run-screen {
+  position: absolute; inset: 0; z-index: 8;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at center, rgba(5, 6, 10, 0.55), rgba(5, 6, 10, 0.88));
+  text-align: center; overflow-y: auto;
+}
+.run-screen[hidden], .run-cards[hidden] { display: none; }
+.run-screen h1 { margin: 0; font-size: clamp(36px, 9vw, 64px); letter-spacing: 0.25em; text-transform: uppercase; color: var(--orange); text-shadow: 0 0 24px rgba(255, 160, 64, 0.45); }
+.run-screen .tag { margin: 0; color: var(--dim); font-size: 16px; max-width: 34em; }
+.run-screen .best-line { margin: 4px 0 0; color: var(--cool); font-weight: 700; min-height: 1.2em; }
+.run-screen .score { margin: 4px 0 0; font: 800 clamp(48px, 14vw, 88px)/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 20px rgba(255, 160, 64, 0.6); font-variant-numeric: tabular-nums; }
+
+.run-actions { display: flex; gap: 14px; margin-top: 14px; width: min(640px, 100%); }
+.big {
+  position: relative; flex: 1; min-height: 88px; padding: 14px 18px 14px 56px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px;
+  border-radius: 16px; border: 2px solid var(--line); background: rgba(20, 18, 16, 0.85); color: var(--ink);
+  font: 600 15px/1.25 system-ui, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation;
+}
+.big b { font-size: 22px; }
+.big small { color: var(--dim); font-size: 14px; }
+.big.primary { border-color: var(--orange); background: rgba(255, 160, 64, 0.16); }
+.big:hover, .big:focus-visible { border-color: var(--orange); background: rgba(255, 160, 64, 0.24); outline: none; }
+.k { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 14px system-ui, sans-serif; color: var(--orange); border: 1px solid var(--line); }
+body[data-mode='touch'] .k { display: none; }
+body[data-mode='touch'] .big { padding-left: 18px; }
+
+.run-over .table { list-style: none; margin: 6px 0 0; padding: 0; width: min(360px, 100%); }
+.run-over .table li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid rgba(255, 160, 64, 0.12); font-variant-numeric: tabular-nums; }
+.run-over .table li small { color: var(--dim); }
+.run-over .table li.me { color: var(--orange); font-weight: 700; }
+
+/* Wave banner: big, brief, then gone. */
+.run-banner {
+  position: absolute; left: 50%; top: 22%; transform: translate(-50%, -10px) scale(0.96); z-index: 6;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s, transform 0.25s; text-align: center; width: calc(100vw - 32px);
+}
+.run-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.run-banner b { font: 800 clamp(30px, 8vw, 54px)/1 system-ui, sans-serif; letter-spacing: 0.08em; color: #fff; text-shadow: 0 0 18px rgba(255, 160, 64, 0.8), 0 3px 0 #000; text-transform: uppercase; }
+.run-banner small { font-size: 16px; color: #ffe2b8; text-shadow: 0 2px 0 #000; }
+
+/* Upgrade cards: a row along the bottom, the arena stays visible above. */
+.run-cards {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 7;
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(5, 6, 10, 0.95) 60%, rgba(5, 6, 10, 0));
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.run-cards h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+.run-cards h2 span { color: var(--orange); font-variant-numeric: tabular-nums; }
+.run-cards .row { display: flex; gap: 14px; width: min(980px, 100%); }
+.card {
+  position: relative; flex: 1; min-height: 150px; padding: 12px 14px 14px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  border-radius: 16px; border: 2px solid var(--line); background: rgba(24, 20, 16, 0.95); color: var(--ink);
+  font: 500 14px/1.35 system-ui, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation;
+  pointer-events: none; opacity: 0.6; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s, border-color 0.15s;
+}
+.run-cards.armed .card { pointer-events: auto; opacity: 1; transform: none; }
+.card:hover, .card:focus-visible { border-color: var(--orange); background: rgba(255, 160, 64, 0.14); outline: none; }
+.card .k { position: absolute; left: auto; right: 12px; top: 12px; transform: none; }
+.card svg { width: 100%; max-width: 180px; height: 56px; }
+.card b { font-size: 19px; color: #fff; }
+.card small { color: var(--dim); font-size: 14px; }
+.card em { font-style: normal; font-size: 12px; color: var(--cool); }
+
+/* Off-screen enemy pointers. */
+.run-pointers { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.ptr { position: absolute; left: 0; top: 0; width: 0; height: 0; margin: -9px 0 0 -9px; border-left: 18px solid #e0503a; border-top: 9px solid transparent; border-bottom: 9px solid transparent; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)); transform-origin: 9px 9px; }
+.ptr[data-type='turret'] { border-left-color: #3fb6a8; }
+.ptr[data-type='mine'] { border-left-color: #ffd23f; }
+.ptr[data-type='boss'] { border-left-width: 26px; border-left-color: #ff3030; }
+
+/* Portrait phones: stack everything, keep the tap targets big. */
+@media (max-width: 640px), (orientation: portrait) {
+  .run-actions { flex-direction: column; }
+  .run-cards .row { flex-direction: column; gap: 10px; }
+  .card { min-height: 0; display: grid; grid-template-columns: 84px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; padding: 10px 14px; min-height: 84px; }
+  .card svg { grid-row: 1 / 3; width: 84px; height: 48px; align-self: center; }
+  .card b { font-size: 17px; align-self: end; }
+  .card small { font-size: 13px; }
+  .card em { position: absolute; right: 12px; bottom: 8px; }
+  .run-banner { top: 16%; }
+}

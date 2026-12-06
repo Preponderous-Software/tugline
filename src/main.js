@@ -5,6 +5,7 @@ import { createInput } from './input.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
+import { createRunUi } from './ui/run-ui.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -12,8 +13,13 @@ const app = document.getElementById('app');
 const viewBtn = document.getElementById('view-btn');
 const tuneBtn = document.getElementById('tune-btn');
 
-const world = createWorld();
-for (const [k, v] of Object.entries(loadTune())) applyParam(world, k, v);
+// Run mode swaps the world (run world <-> sandbox world), so it is `let` and rebuilt by sandboxWorld().
+function sandboxWorld() {
+  const w = createWorld();
+  for (const [k, v] of Object.entries(loadTune())) applyParam(w, k, v);
+  return w;
+}
+let world = sandboxWorld();
 const fx = createFx();
 const hud = createHud(app);
 let view = null;
@@ -32,6 +38,17 @@ input.bindReelButton(document.getElementById('reel-out'), -1);
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
+
+// Run mode (src/ui/run-ui.js): start screen, waves, upgrade cards, game over.
+const runUi = createRunUi(app, {
+  getWorld: () => world,
+  setWorld: (w) => {
+    world = w;
+    fx.trail.length = 0;
+  },
+  sandboxWorld,
+  hud,
+});
 
 function savedView() {
   const q = new URLSearchParams(location.search).get('view');
@@ -91,6 +108,7 @@ function frame(now) {
     fxEvent(fx, e);
     hud.onEvent(e);
     playEvent(e);
+    runUi.onEvent(e); // run mode
   }
   world.events.length = 0;
   fxUpdate(fx, world, dt);
@@ -98,6 +116,7 @@ function frame(now) {
     view.render(world, fx, dt);
     hud.update(dt, view, input);
   }
+  runUi.update(dt, view); // run mode
   perf.frames++;
   perf.time += dt;
   if (!document.body.dataset.ready && view) document.body.dataset.ready = '1';
