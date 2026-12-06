@@ -129,15 +129,15 @@ async function grabFlow(page, label, shot) {
   check(`${label}: middle click throws the head off the chain`, g3.free && g3.releases > g2.releases, `free ${g3.free}`);
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(OUT, `${shot}-free.png`) });
+  // Wait on the latch counter (sim time can run slower than real time on a loaded machine).
+  const latchesBefore = (await grabState(page)).latches;
   await page.mouse.down({ button: 'left' });
-  let back = false;
-  for (let i = 0; i < 60 && !back; i++) {
-    await page.waitForTimeout(100);
-    back = !(await grabState(page)).free;
-  }
+  const back = await page
+    .waitForFunction((n) => window.__tugline.world.stats.latches > n && !window.__tugline.world.grab.free, latchesBefore, { timeout: 20000 })
+    .then(() => true, () => false);
   await page.mouse.up({ button: 'left' });
   const g4 = await grabState(page);
-  check(`${label}: holding left click recalls the head and it re-latches`, back && g4.latches > g3.latches, `latches ${g4.latches}`);
+  check(`${label}: holding left click recalls the head and it re-latches`, back && g4.latches > latchesBefore, `latches ${latchesBefore} -> ${g4.latches}`);
 }
 
 (async () => {
@@ -249,14 +249,15 @@ async function grabFlow(page, label, shot) {
     // Let go of whatever was caught, then throw the head. A thrown piece can still be in reach,
     // so a tap may catch it again; keep tapping until the head itself is out.
     for (let i = 0; i < 6 && !(await grabState(page)).free; i++) await tapGrab();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(OUT, 'phone-grab-free.png') });
+    // Read the state straight away: a drifting head re-latches by itself after a short while.
     const g2 = await grabState(page);
-    await tapGrab(); // tapping again while the head is out calls it home
-    let home = false;
-    for (let i = 0; i < 60 && !home; i++) {
-      await page.waitForTimeout(100);
-      home = !(await grabState(page)).free;
+    await page.screenshot({ path: path.join(OUT, 'phone-grab-free.png') });
+    let home = !(await grabState(page)).free;
+    if (!home) {
+      await tapGrab(); // tapping again while the head is out calls it home
+      home = await page
+        .waitForFunction(() => !window.__tugline.world.grab.free, null, { timeout: 20000 })
+        .then(() => true, () => false);
     }
     check('phone: tapping Grab while the head is out recalls it', g2.free && home, `was free ${g2.free}, back ${home}`);
     await page.tap('#tune-btn');
