@@ -202,6 +202,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     over.hidden = false;
     banner.classList.remove('show');
     bannerT = 0;
+    chip.classList.remove('confirm');
     chip.textContent = 'Menu';
   }
 
@@ -216,10 +217,24 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     const c = e.target.closest('.card');
     if (c) pick(+c.dataset.i);
   });
+  // Ending a run throws away the score, so it takes a second click within a few seconds.
+  let confirmUntil = 0;
   chip.addEventListener('click', () => {
     const run = getWorld().run;
-    if (run && run.phase !== 'over') abandonRun(getWorld());
-    else toMenu();
+    if (!run || run.phase === 'over') return toMenu();
+    if (performance.now() < confirmUntil) {
+      confirmUntil = 0;
+      chip.classList.remove('confirm');
+      return abandonRun(getWorld());
+    }
+    confirmUntil = performance.now() + 3000;
+    chip.textContent = document.body.dataset.mode === 'touch' ? 'End run? Tap again' : 'End run? Click again';
+    chip.classList.add('confirm');
+    setTimeout(() => {
+      if (performance.now() < confirmUntil || !chip.classList.contains('confirm')) return;
+      chip.classList.remove('confirm');
+      if (getWorld().run?.phase !== 'over' && document.body.dataset.game === 'run') chip.textContent = 'End run';
+    }, 3050);
   });
   // Keep taps on the overlays from reaching the stage's steering.
   for (const n of [start, cards, over]) for (const t of ['pointerdown', 'wheel']) n.addEventListener(t, (e) => e.stopPropagation());

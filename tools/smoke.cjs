@@ -454,6 +454,10 @@ async function grabFlow(page, label, shot) {
     await circleMouse(page, 1.5);
     await snap(page, { path: path.join(OUT, 'run-enemies-3d.png') });
     await page.click('#menu-btn');
+    await page.waitForTimeout(150);
+    const asked = await page.evaluate(() => ({ text: document.getElementById('menu-btn').textContent, phase: window.__tugline.world.run.phase }));
+    check('run: one click on End run asks first and keeps the run going', /again/.test(asked.text) && asked.phase !== 'over', JSON.stringify(asked));
+    await page.click('#menu-btn');
     await page.waitForSelector('.run-over:not([hidden])', { timeout: 15000 }).catch(() => {});
     r = await runState(page);
     const overText = (await page.isVisible('.run-over')) ? await page.textContent('.run-over') : '';
