@@ -51,7 +51,14 @@ export function resolve(a, b, n, h, e) {
   return vn;
 }
 
-/** Keep a body inside the round arena, bouncing it off the wall. */
+// The arena edge is soft: past it a body feels a growing pull home (like a tether to the
+// salvage field) instead of hitting a wall, so open space doesn't feel boxed in. A hard
+// stop remains ARENA_SOFT metres further out so nothing can leave for good.
+export const ARENA_SOFT = 8; // m of soft band beyond the edge
+const PULL = 5; // m/s² of inward pull per metre past the edge
+const BRAKE = 2.5; // per second, damping on outward speed while past the edge
+
+/** Keep a body in the round arena: a soft pull past radius R, a hard bounce at R + ARENA_SOFT. */
 export function wall(b, R, h) {
   const d = Math.hypot(b.x, b.y);
   const lim = R - b.r;
@@ -59,12 +66,20 @@ export function wall(b, R, h) {
   const nx = b.x / d;
   const ny = b.y / d;
   const v = vel(b, h);
-  b.x = nx * lim;
-  b.y = ny * lim;
+  const over = d - lim;
+  const hard = over > ARENA_SOFT;
+  if (hard) {
+    b.x = nx * (lim + ARENA_SOFT);
+    b.y = ny * (lim + ARENA_SOFT);
+  }
   const vn = v.x * nx + v.y * ny;
-  if (vn > 0) {
+  if (hard && vn > 0) {
     v.x -= 1.5 * vn * nx;
     v.y -= 1.5 * vn * ny;
+  } else {
+    const a = PULL * Math.min(over, ARENA_SOFT) + (vn > 0 ? BRAKE * vn : 0);
+    v.x -= a * nx * h;
+    v.y -= a * ny * h;
   }
   setVel(b, v.x, v.y, h);
 }

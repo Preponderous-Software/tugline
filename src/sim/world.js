@@ -6,6 +6,7 @@ import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
 // Grab/throw/recall and free debris live in grab.js + debris.js; the hooks below are marked GRAB HOOK.
 import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree } from './grab.js';
 import { createWells, applyGravity } from './gravity.js';
+import { wall } from './phys.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -171,22 +172,8 @@ function resolve(a, b, n, h, e) {
 /** A static circle (posts) treated as infinite mass. */
 const STATIC = (x, y, r) => ({ x, y, px: x, py: y, im: 0, m: 0, r });
 
-function arenaWall(b, R, h) {
-  const d = Math.hypot(b.x, b.y);
-  const lim = R - b.r;
-  if (d <= lim) return;
-  const nx = b.x / d;
-  const ny = b.y / d;
-  const v = velocity(b, h);
-  b.x = nx * lim;
-  b.y = ny * lim;
-  const vn = v.x * nx + v.y * ny;
-  if (vn > 0) {
-    v.x -= 1.5 * vn * nx;
-    v.y -= 1.5 * vn * ny;
-  }
-  setVelocity(b, v.x, v.y, h);
-}
+// One arena edge for every body: the soft boundary lives in phys.js.
+const arenaWall = wall;
 
 function emit(w, e) {
   e.t = w.t;

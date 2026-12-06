@@ -118,20 +118,16 @@ export function createThreeView(container) {
     grid.position.y = -1.2;
     arenaGroup.add(grid);
     // A dark work plane so the arena reads against the backdrop.
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshBasicMaterial({ color: 0x0b0c10, transparent: true, opacity: 0.82, depthWrite: false }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 8, 96), new THREE.MeshBasicMaterial({ color: 0x0b0c10, transparent: true, opacity: 0.6, depthWrite: false }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -1.25;
     arenaGroup.add(floor);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(R, 0.12, 8, 128),
-      new THREE.MeshStandardMaterial({ color: 0x3a2a18, emissive: ORANGE, emissiveIntensity: 0.35 }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    arenaGroup.add(ring);
-    const bgeo = new THREE.SphereGeometry(0.22, 10, 8);
-    const bmat = new THREE.MeshBasicMaterial({ color: ORANGE });
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
+    // The edge is soft (a pull home, not a wall), so it's marked by a sparse ring of
+    // dim marker buoys rather than a solid barrier.
+    const bgeo = new THREE.SphereGeometry(0.16, 8, 6);
+    const bmat = new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
       const b = new THREE.Mesh(bgeo, bmat);
       b.position.set(Math.cos(a) * R, 0.2, Math.sin(a) * R);
       arenaGroup.add(b);

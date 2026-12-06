@@ -80,11 +80,14 @@ export function createCanvasView(container) {
       ctx.arc(X(0), Y(0), r * cam.ppm, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(255,160,64,0.7)';
-    ctx.lineWidth = 3;
+    // Soft edge (a pull home, not a wall): a faint dashed ring.
+    ctx.strokeStyle = 'rgba(255,160,64,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 10]);
     ctx.beginPath();
     ctx.arc(X(0), Y(0), R * cam.ppm, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     clock += dt;
     drawWells(world);

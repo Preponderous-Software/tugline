@@ -9,7 +9,7 @@ export const DEFAULTS = Object.freeze({
   offsetMax: 8, // m, the farthest the steering target can sit from the ship
   shipSoftSpeed: 10, // m/s, above this quadratic drag kicks in
   shipDragQ: 0.02,
-  dampShip: 0.5, // per second
+  dampShip: 0.2, // per second; low so the tug drifts like it is in space
 
   // Chain and head
   headMass: 0.6,
@@ -43,7 +43,7 @@ export const DEFAULTS = Object.freeze({
   parryStunMs: 150,
 
   // Arena and practice targets
-  arenaRadius: 22,
+  arenaRadius: 30, // m to the soft edge; see phys.js wall()
   dummyMass: 2,
   dummyRadius: 1.4,
   dummyHp: 200,
