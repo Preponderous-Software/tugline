@@ -1,25 +1,53 @@
+# Unit tests, vendor check and the headless Playwright playtest. Inline (not the shared
+# reusable workflow) so localci can run it on this private repo when hosted runs are refused.
 name: CI
+
 on:
-  pull_request: {}
+  pull_request:
   push:
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
-  ci:
-    uses: Preponderous-Software/game-workflows/.github/workflows/static-game.yml@v1
-    with:
-      slug: tugline
-      timeout-minutes: 20
-      test: npm test && tools/check-vendor.sh
-      playwright: "1.61.1"
-      smoke: |
-        python3 -m http.server 8080 --bind 127.0.0.1 >http.log 2>&1 &
-        sleep 1
-        BASE=http://127.0.0.1:8080/ node tools/smoke.cjs smoke-out
-      artifact-name: smoke
-      deploy: false
+  test:
+    name: Tests and smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Vendor check
+        run: tools/check-vendor.sh
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.61.1
+          npx playwright install --with-deps chromium
+
+      - name: Smoke test
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 > http.log 2>&1 &
+          sleep 1
+          BASE=http://127.0.0.1:8080/ node tools/smoke.cjs smoke-out
+
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: smoke-out/
+          if-no-files-found: ignore
