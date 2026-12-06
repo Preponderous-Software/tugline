@@ -1,5 +1,6 @@
 // A wave run: about 8 waves of escalating enemies spawning at the arena edge, then a boss.
 // Between waves the player picks 1 of 3 upgrades that change the physics.
+// Endless runs use the same loop, but the waves are generated and keep growing until the tug is lost.
 // Pure logic (no DOM, no Math.random): the seed decides spawn spots and upgrade offers.
 import { applyParam, kit } from '../sim/world.js';
 import { installEnemies, spawnEnemy, addTwinHead } from '../sim/enemies.js';
@@ -19,6 +20,49 @@ export const WAVES = [
 
 const HEAL_BETWEEN_WAVES = 35;
 const RUN_HP = 150;
+
+const BOSS_EVERY = 5; // endless: every 5th wave brings a Breaker
+const COST = { skiff: 1, mine: 0.7, turret: 2, rival: 3 }; // endless wave budget per enemy
+const UNLOCK = { skiff: 1, mine: 2, turret: 3, rival: 4 }; // first wave each type appears in
+const MOST = { turret: 5, rival: 5 }; // per wave, so late waves stay readable
+
+/**
+ * Endless wave n: the enemy mix and how hard it is. The same seed and wave always give the same mix.
+ * The budget matches the normal run around wave 8 and keeps growing; later, hulls get tougher and
+ * hits hurt more, so every endless run ends eventually.
+ */
+export function endlessWave(seed, n) {
+  const r = rng(hashSeed(seed) ^ Math.imul(n, 0x85ebca6b));
+  const boss = n % BOSS_EVERY === 0;
+  let budget = (2 + 1.6 * (n - 1)) * (boss ? 0.35 : 1);
+  const mix = boss ? { boss: 1 } : {};
+  for (let total = 0; total < 24; total++) {
+    const pool = Object.keys(COST).filter((t) => n >= UNLOCK[t] && COST[t] <= budget && (mix[t] || 0) < (MOST[t] ?? 24));
+    if (!pool.length) break;
+    const t = pool[Math.floor(r() * pool.length)];
+    mix[t] = (mix[t] || 0) + 1;
+    budget -= COST[t];
+  }
+  return {
+    mix,
+    hpMul: 1 + Math.max(0, n - 6) * 0.08,
+    bossHpMul: 0.4 + (0.2 * n) / BOSS_EVERY, // 60% at wave 5, full at wave 15, then more
+    dmgMul: 1 + Math.max(0, n - 8) * 0.06,
+    maxAlive: Math.min(12, 5 + Math.floor(n / 3)), // the rest wait their turn at the edge
+  };
+}
+
+/** Offered in endless runs once there are fewer than 3 upgrades left to take. */
+export const OVERHAUL = {
+  id: 'overhaul',
+  name: 'Overhaul',
+  blurb: 'Patch every plate: the hull goes back to full.',
+  keys: [],
+  max: Infinity,
+  apply(w) {
+    w.ship.hp = w.p.shipHp;
+  },
+};
 
 /**
  * Upgrades. Each changes how the physics behaves rather than adding a flat stat.
@@ -164,14 +208,16 @@ export function dailySeed(date = new Date()) {
 }
 
 /**
- * A new run. opts.quick (tests and smoke only): one enemy per wave, weaker enemies, faster spawns.
+ * A new run. opts.endless: waves never stop. opts.quick (tests and smoke only): one enemy per wave, weaker enemies, faster spawns.
  */
 export function createRun(seed, opts = {}) {
   return {
     seed: String(seed),
     quick: !!opts.quick,
+    endless: !!opts.endless,
     wave: 0,
-    waves: WAVES.length,
+    waves: opts.endless ? Infinity : WAVES.length,
+    spec: null, // the current wave's difficulty
     phase: 'fight', // fight | pick | over
     timer: 0,
     queue: [],
@@ -193,7 +239,9 @@ export function offersFor(run, wave = run.wave) {
     const j = Math.floor(r() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool.slice(0, 3);
+  const offers = pool.slice(0, 3);
+  if (run.endless && offers.length < 3) offers.push(OVERHAUL);
+  return offers;
 }
 
 export const runPlugin = { tick: tickRun };
@@ -223,20 +271,24 @@ function beginWave(w, run, n) {
   run.phase = 'fight';
   run.offers = null;
   run.timer = run.quick ? 0.4 : 1.8; // a beat for the banner before the first spawn
-  const mix = WAVES[n - 1];
+  run.spec = run.endless ? endlessWave(run.seed, n) : { mix: WAVES[n - 1], hpMul: 1, bossHpMul: 1, dmgMul: 1, maxAlive: Infinity };
+  run.bossRage = false;
+  w.dmgMul = run.spec.dmgMul;
+  const { mix } = run.spec;
   let list = mixList(mix);
   if (run.quick) list = list.slice(0, 1);
   run.queue = list;
   const shown = {}; // what actually spawns (quick runs trim the list)
   for (const t of list) shown[t] = (shown[t] || 0) + 1;
-  kit.emit(w, { type: 'wave', n, of: run.waves, boss: !!mix.boss, mix: shown });
+  kit.emit(w, { type: 'wave', n, of: run.endless ? null : run.waves, boss: !!mix.boss, mix: shown });
 }
 
 function spawnAtEdge(w, run, type) {
   const s = w.ship;
   const a = Math.atan2(s.y, s.x) + Math.PI + (run.spawnRng() - 0.5) * 2.2;
   const R = w.p.arenaRadius - 2.5;
-  return spawnEnemy(w, type, Math.cos(a) * R, Math.sin(a) * R, { hpMul: run.quick ? 0.35 : 1 });
+  const hpMul = (type === 'boss' ? run.spec.bossHpMul : run.spec.hpMul) * (run.quick ? 0.35 : 1);
+  return spawnEnemy(w, type, Math.cos(a) * R, Math.sin(a) * R, { hpMul });
 }
 
 export function tickRun(w, dt) {
@@ -246,7 +298,7 @@ export function tickRun(w, dt) {
   if (w.ship.hp <= 0) return endRun(w, run, false);
   if (run.phase !== 'fight') return;
   run.timer -= dt;
-  if (run.queue.length && run.timer <= 0) {
+  if (run.queue.length && run.timer <= 0 && w.enemies.filter((e) => !e.dead).length < run.spec.maxAlive) {
     spawnAtEdge(w, run, run.queue.shift());
     run.timer = run.quick ? 0.3 : 0.9;
   }

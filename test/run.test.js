@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
 import { damageEnemy, spawnEnemy } from '../src/sim/enemies.js';
-import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, dailySeed, hashSeed, insertBest, abandonRun } from '../src/game/run.js';
+import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, endlessWave, OVERHAUL, dailySeed, hashSeed, insertBest, abandonRun } from '../src/game/run.js';
 
 const dt = 1 / DEFAULTS.hz;
 const tick = (w, seconds, input = { ox: 0, oy: 0 }) => {
@@ -220,4 +220,57 @@ test('best-score table keeps the top entries, highest first', () => {
   assert.equal(r.rank, -1);
   assert.equal(insertBest(t, { score: 99 }, 2).rank, 0);
   assert.equal(insertBest('garbage', { score: 1 }).rank, 0);
+});
+
+test('endless waves go on past the boss and never win', () => {
+  const { w, run } = newRun('forever', { endless: true, quick: true });
+  for (let n = 1; n <= WAVES.length + 3; n++) {
+    assert.equal(run.wave, n);
+    clearWave(w);
+    assert.equal(run.phase, 'pick', `wave ${n}`);
+    pickUpgrade(w, 0);
+  }
+  w.ship.hp = 0;
+  tick(w, 0.1);
+  assert.equal(run.result, 'dead');
+});
+
+test('endless waves grow, bring a boss every 5th wave and are fixed by the seed', () => {
+  const size = (n) => Object.values(endlessWave('s', n).mix).reduce((a, b) => a + b, 0);
+  assert.ok(size(12) > size(6) && size(6) > size(1));
+  for (let n = 1; n <= 40; n++) {
+    assert.equal(!!endlessWave('s', n).mix.boss, n % 5 === 0, `wave ${n}`);
+    assert.ok(size(n) <= 25);
+  }
+  assert.deepEqual(endlessWave('s', 17), endlessWave('s', 17));
+  assert.ok(endlessWave('s', 30).hpMul > endlessWave('s', 10).hpMul);
+  assert.ok(endlessWave('s', 30).dmgMul > endlessWave('s', 10).dmgMul);
+});
+
+test('endless limits how many enemies are out at once', () => {
+  const { w, run } = newRun('crowd', { endless: true });
+  run.wave = 29;
+  run.phase = 'pick';
+  run.offers = offersFor(run);
+  pickUpgrade(w, 0);
+  const cap = run.spec.maxAlive;
+  for (let i = 0; i < 60; i++) {
+    w.ship.hp = w.p.shipHp;
+    for (const e of w.enemies) e.stun = 99; // hold them still, so none dies and frees a slot
+    tick(w, 0.5);
+    assert.ok(w.enemies.filter((e) => !e.dead && e.type !== 'boss').length <= cap);
+  }
+  assert.ok(run.queue.length > 0, 'the whole wave spawned at once');
+});
+
+test('endless offers an overhaul once upgrades run out', () => {
+  const run = createRun('full', { endless: true });
+  for (const u of UPGRADES) run.counts[u.id] = u.max;
+  assert.deepEqual(offersFor(run), [OVERHAUL]);
+  const { w } = newRun('full', { endless: true });
+  w.ship.hp = 10;
+  w.run.phase = 'pick';
+  w.run.offers = [OVERHAUL];
+  pickUpgrade(w, 0);
+  assert.equal(w.ship.hp, w.p.shipHp);
 });

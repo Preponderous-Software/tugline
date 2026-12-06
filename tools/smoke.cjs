@@ -518,6 +518,30 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 5b. Endless: its own button and key, waves with no total, its own best table, Run again stays endless.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=smoke-endless', { viewport: { width: 1280, height: 720 } });
+    await snap(page, { path: path.join(OUT, 'endless-start.png') });
+    await page.keyboard.press('2');
+    await page.waitForTimeout(400);
+    const state = () => page.evaluate(() => ({ game: document.body.dataset.game, endless: !!window.__tugline.world.run?.endless, wave: window.__tugline.world.run?.wave }));
+    const banner = await page.textContent('.run-banner b');
+    const r = await state();
+    check('endless: key 2 starts an endless run', r.game === 'run' && r.endless && r.wave === 1 && banner === 'Wave 1', `${JSON.stringify(r)} ${banner}`);
+    await page.click('#menu-btn');
+    await page.click('#menu-btn');
+    await page.waitForSelector('.run-over', { state: 'visible', timeout: 30000 });
+    const over = await page.textContent('.run-over');
+    const saved = await page.evaluate(() => [JSON.parse(localStorage.getItem('tugline.best.endless.quick.v1') || '[]').length, localStorage.getItem('tugline.best.quick.v1')]);
+    check('endless: the score goes in its own table', /Endless · reached wave 1/.test(over) && saved[0] === 1 && saved[1] === null, `${JSON.stringify(saved)} ${over.slice(0, 80)}`);
+    await page.click('#again');
+    await page.waitForTimeout(300);
+    const a = await state();
+    check('endless: Run again starts another endless run', a.game === 'run' && a.endless, JSON.stringify(a));
+    check('endless: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
   // 6. A run on a phone in portrait: real touch taps and drags through CDP.
   {
     const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=phone', { ...devices['iPhone 13'] });

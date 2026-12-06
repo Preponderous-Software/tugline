@@ -10,6 +10,8 @@ import { coachFinished } from './coach.js';
 
 const BEST_KEY = 'tugline.best.v1';
 const QUICK_KEY = 'tugline.best.quick.v1'; // ?quick=1 test runs keep their own table
+const ENDLESS_KEY = 'tugline.best.endless.v1';
+const ENDLESS_QUICK_KEY = 'tugline.best.endless.quick.v1';
 const ARM_MS = 600; // cards ignore taps for a moment so a held click doesn't pick by accident
 
 function loadBest(key = BEST_KEY) {
@@ -52,6 +54,7 @@ function icon(id) {
     twin: tug + chain(84, 18) + head(90, 16, 8) + chain(70, 44) + head(75, 46, 5),
     winch: tug + chain(64, 30) + head(72, 30, 8) + '<path d="M100 22 H84 M100 38 H84" stroke="#7fd8ff" stroke-width="2.5" marker-end="url(#a)"/>',
     bouncy: tug + chain(70, 30) + head(78, 30, 8) + '<rect x="96" y="12" width="8" height="36" fill="#e0503a"/><path d="M88 22 L94 14 M88 38 L94 46" stroke="#7fd8ff" stroke-width="2.5"/>',
+    overhaul: tug + '<path d="M70 18 V42 M58 30 H82" stroke="#7fd8ff" stroke-width="7"/>',
     ram: '<path d="M8 22 H30 L40 30 L30 38 H8 Z" fill="#4a4f55" stroke="#ffa040" stroke-width="2"/><path d="M30 22 L44 30 L30 38" fill="#ffa040"/>' + '<line x1="20" y1="30" x2="70" y2="40" stroke="#b8bec6" stroke-width="2.5" stroke-dasharray="4 3"/>' + head(76, 42, 8),
   };
   return `<svg viewBox="-12 0 136 60" aria-hidden="true"><defs><marker id="a" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#7fd8ff"/></marker></defs>${parts[id] || tug}</svg>`;
@@ -83,7 +86,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
      <p class="tag">Salvage tug, heavy head, long chain. Momentum is the weapon.</p>
      <div class="run-actions">
        <button type="button" id="start-run" class="big primary"><span class="k">1</span><b>Start run</b><small class="seed"></small></button>
-       <button type="button" id="start-sandbox" class="big"><span class="k">2</span><b>Sandbox</b><small>Practice hulks and a sparring post</small></button>
+       <button type="button" id="start-endless" class="big"><span class="k">2</span><b>Endless</b><small class="endless-best"></small></button>
+       <button type="button" id="start-sandbox" class="big"><span class="k">3</span><b>Sandbox</b><small>Practice hulks and a sparring post</small></button>
      </div>
      <p class="best-line"></p>
      <p class="help-line"></p>`,
@@ -125,6 +129,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     const best = loadBest();
     start.querySelector('.seed').textContent = `Daily belt · ${seed()}`;
     start.querySelector('.best-line').textContent = best.length ? `Best: ${fmt(best[0].score)}` : '';
+    const far = loadBest(ENDLESS_KEY);
+    start.querySelector('.endless-best').textContent = far.length ? `Best: ${fmt(far[0].score)} · wave ${far[0].wave}` : 'Survive as many waves as you can';
     // First time here: point at the sandbox, where the coach teaches the controls.
     const sb = start.querySelector('#start-sandbox');
     const fresh = !coachFinished();
@@ -141,9 +147,9 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     bannerT = seconds;
   }
 
-  function beginRun() {
+  function beginRun(endless = false) {
     const w = createWorld();
-    startRun(w, createRun(seed(), { quick }));
+    startRun(w, createRun(seed(), { quick, endless }));
     setWorld(w);
     start.hidden = over.hidden = cards.hidden = true;
     lastResult = null;
@@ -176,7 +182,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     cards.querySelector('h2').innerHTML = `Wave ${run.wave} clear · <span>${fmt(getWorld().score)}</span> · pick an upgrade`;
     cards.querySelector('.row').innerHTML = run.offers
       .map(
-        (u, i) => `<button type="button" class="card" data-i="${i}" data-id="${u.id}"><span class="k">${i + 1}</span>${icon(u.id)}<b>${esc(u.name)}</b><small>${esc(u.blurb)}</small>${run.counts[u.id] ? `<em>Owned ×${run.counts[u.id]}</em>` : ''}</button>`,
+        (u, i) => `<button type="button" class="card" data-i="${i}" data-id="${u.id}"><span class="k">${i + 1}</span>${icon(u.id)}<b>${esc(u.name)}</b><small>${esc(u.blurb)}</small>${run.counts[u.id] && u.max > 1 ? `<em>Owned ×${run.counts[u.id]}</em>` : ''}</button>`,
       )
       .join('');
     cards.hidden = false;
@@ -197,12 +203,12 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     const w = getWorld();
     const run = w.run;
     const entry = { score: run.score, seed: run.seed, wave: run.wave, won: run.result === 'victory', at: new Date().toISOString() };
-    const key = run.quick ? QUICK_KEY : BEST_KEY;
+    const key = run.endless ? (run.quick ? ENDLESS_QUICK_KEY : ENDLESS_KEY) : run.quick ? QUICK_KEY : BEST_KEY;
     const { table, rank } = insertBest(loadBest(key), entry, 10);
     saveBest(table, key);
     const top = table.slice(0, 5);
     over.innerHTML = `<h1>${run.result === 'victory' ? 'Belt cleared' : 'Tug lost'}</h1>
-      <p class="tag">${run.result === 'victory' ? 'The Breaker is scrap.' : `Wave ${run.wave} of ${run.waves}`} · ${esc(run.seed)}</p>
+      <p class="tag">${run.result === 'victory' ? 'The Breaker is scrap.' : run.endless ? `Endless · reached wave ${run.wave}` : `Wave ${run.wave} of ${run.waves}`} · ${esc(run.seed)}</p>
       <p class="score">${fmt(run.score)}</p>
       <p class="best-line">${rank === 0 ? 'New best!' : `Best: ${fmt(table[0].score)}`}</p>
       <ol class="table">${top.map((e) => `<li class="${e === entry ? 'me' : ''}"><span>${fmt(e.score)}</span><small>${e.won ? 'cleared' : 'wave ' + e.wave} · ${esc(e.seed)}</small></li>`).join('')}</ol>
@@ -210,6 +216,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
         <button type="button" id="again" class="big primary"><span class="k">1</span><b>Run again</b></button>
         <button type="button" id="over-sandbox" class="big"><span class="k">2</span><b>Sandbox</b></button>
       </div>`;
+    over.dataset.endless = run.endless ? '1' : '';
     over.hidden = false;
     banner.classList.remove('show');
     bannerT = 0;
@@ -218,10 +225,12 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   }
 
   // Direct input on the screens.
-  start.querySelector('#start-run').addEventListener('click', beginRun);
+  const again = () => beginRun(!!over.dataset.endless);
+  start.querySelector('#start-run').addEventListener('click', () => beginRun());
+  start.querySelector('#start-endless').addEventListener('click', () => beginRun(true));
   start.querySelector('#start-sandbox').addEventListener('click', toSandbox);
   over.addEventListener('click', (e) => {
-    if (e.target.closest('#again')) beginRun();
+    if (e.target.closest('#again')) again();
     else if (e.target.closest('#over-sandbox')) toSandbox();
   });
   cards.addEventListener('click', (e) => {
@@ -255,8 +264,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     const n = { 1: 0, 2: 1, 3: 2 }[e.key];
     if (n === undefined) return;
     if (!cards.hidden) pick(n);
-    else if (!start.hidden) (n === 0 ? beginRun : n === 1 ? toSandbox : () => {})();
-    else if (!over.hidden) (n === 0 ? beginRun : n === 1 ? toSandbox : () => {})();
+    else if (!start.hidden) [() => beginRun(), () => beginRun(true), toSandbox][n]();
+    else if (!over.hidden) [again, toSandbox][n]?.();
   });
 
   function activeButtons() {
@@ -293,7 +302,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   function onEvent(e) {
     switch (e.type) {
       case 'wave':
-        showBanner(e.boss ? 'Boss wave' : `Wave ${e.n} of ${e.of}`, mixText(e.mix), 2.4);
+        showBanner(e.boss ? 'Boss wave' : e.of ? `Wave ${e.n} of ${e.of}` : `Wave ${e.n}`, mixText(e.mix), 2.4);
         break;
       case 'cleared':
         showBanner(`Wave ${e.n} clear`, `Score ${fmt(e.score)}`, 1.2);

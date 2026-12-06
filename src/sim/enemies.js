@@ -241,6 +241,7 @@ function hurtShip(w, dmg) {
   const ship = w.ship;
   if (dmg <= 0 || ship.cool > 0 || ship.hp <= 0) return;
   ship.cool = 0.6; // longer grace than the sandbox's 0.25 s: enemies come in packs
+  dmg *= w.dmgMul ?? 1; // late endless waves hit harder
   ship.hp = Math.max(0, ship.hp - dmg);
   ship.hurtAgo = 0;
   w.stats.taken += dmg;
