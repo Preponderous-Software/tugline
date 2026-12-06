@@ -115,7 +115,7 @@ function frame(now) {
   fxUpdate(fx, world, dt);
   if (view) {
     view.render(world, fx, dt);
-    hud.update(dt, view, input);
+    hud.update(dt, view, input, world);
   }
   runUi.update(dt, view); // run mode
   perf.frames++;

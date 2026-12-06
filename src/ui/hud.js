@@ -13,6 +13,11 @@ export function createHud(root) {
   drag.classList.add('drag');
   drag.innerHTML = '<line/><circle class="anchor" r="10"/><circle class="finger" r="18"/>';
   root.appendChild(drag);
+  // Mouse steering reticle: replaces the system pointer over the arena, with a faint pull line from the tug.
+  const aim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  aim.classList.add('aim');
+  aim.innerHTML = '<line/><circle r="11"/><circle class="dot" r="2.5"/>';
+  root.appendChild(aim);
 
   const numbers = []; // { el, x, y, age }
   let toastTimer = 0;
@@ -44,7 +49,7 @@ export function createHud(root) {
     }
   }
 
-  function update(dt, view, input) {
+  function update(dt, view, input, world) {
     for (const n of numbers) {
       n.age += dt;
       const p = view.worldToScreen(n.x, n.y);
@@ -56,6 +61,26 @@ export function createHud(root) {
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) toast.classList.remove('show');
+    }
+
+    // Reticle only while the pointer is over the arena itself (menus and panels keep the normal pointer).
+    const c = input.state.mode === 'mouse' ? input.state.cursor : null;
+    const overArena = c && document.elementFromPoint(c.sx, c.sy)?.closest('#stage');
+    aim.style.display = overArena ? 'block' : 'none';
+    if (overArena) {
+      const [line, ring, dot] = aim.children;
+      ring.setAttribute('cx', c.sx);
+      ring.setAttribute('cy', c.sy);
+      dot.setAttribute('cx', c.sx);
+      dot.setAttribute('cy', c.sy);
+      const t = world ? view.worldToScreen(world.ship.x, world.ship.y) : null;
+      line.style.display = t ? '' : 'none';
+      if (t) {
+        line.setAttribute('x1', t.sx);
+        line.setAttribute('y1', t.sy);
+        line.setAttribute('x2', c.sx);
+        line.setAttribute('y2', c.sy);
+      }
     }
 
     const d = input.state.mode === 'touch' ? input.state.drag : null;
