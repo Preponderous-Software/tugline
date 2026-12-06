@@ -3,6 +3,8 @@
 // the ship pulls the head. No randomness: the same inputs give the same run.
 import { DEFAULTS } from './params.js';
 import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
+// Grab/throw/recall and free debris live in grab.js + debris.js; the hooks below are marked GRAB HOOK.
+import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree } from './grab.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -57,6 +59,7 @@ export function createWorld(overrides = {}) {
     dead: 0,
   }));
   w.spinners = [makeSpinner(w, -3, 13, 's0')];
+  initGrab(w); // GRAB HOOK: w.debris and w.grab
   return w;
 }
 
@@ -192,6 +195,7 @@ function emit(w, e) {
  */
 export function step(w, input, dt = 1 / w.p.hz) {
   const p = w.p;
+  queueGrab(w, input); // GRAB HOOK: a press during hitstop still counts
   if (w.hitstop > 0) {
     w.hitstop -= dt * 1000;
     return;
@@ -225,6 +229,8 @@ export function step(w, input, dt = 1 / w.p.hz) {
     }
   }
 
+  grabTick(w, input, dt); // GRAB HOOK: presses, mass blend, re-latch
+
   const h = dt / p.substeps;
   for (let s = 0; s < p.substeps; s++) {
     // Forces.
@@ -235,6 +241,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
     ship.ay += f.y * ship.im;
     quadDrag(ship, h, p.shipDragQ, p.shipSoftSpeed);
     quadDrag(head, h, p.headDragQ, 0);
+    grabForces(w, h); // GRAB HOOK: winch a free head home
 
     for (const d of w.dummies) {
       if (d.dead) continue;
@@ -260,10 +267,12 @@ export function step(w, input, dt = 1 / w.p.hz) {
     w.nodes.forEach((b, i) => integrate(b, h, i === 0 ? p.dampShip : i === last ? p.dampHead : p.dampLink));
     for (const d of w.dummies) if (!d.dead) integrate(d, h, 0.2);
     for (const sp of w.spinners) integrate(sp.head, h, 0.05);
+    stepFree(w, h); // GRAB HOOK: debris, and swept test for a free head
 
     // Constraints.
     for (let it = 0; it < p.iterations; it++) {
-      for (let i = 0; i < last; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest);
+      const tied = headFree(w) ? last - 1 : last; // GRAB HOOK: a free head is off the chain
+      for (let i = 0; i < tied; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest);
       for (const sp of w.spinners) {
         const c = STATIC(sp.cx, sp.cy, 0);
         const dx = sp.head.x - c.x;
@@ -275,6 +284,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
     }
 
     collide(w, h);
+    afterCollide(w, h); // GRAB HOOK: debris collisions, pin held debris to the head
   }
 }
 

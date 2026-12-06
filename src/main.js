@@ -23,12 +23,13 @@ const input = createInput(stage, {
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
     document.body.dataset.mode = m;
-    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out.', 4);
-    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out.', 4);
+    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws.', 4);
+    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.', 4);
   },
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
 input.bindReelButton(document.getElementById('reel-out'), -1);
+input.bindGrabButton(document.getElementById('grab-btn')); // GRAB HOOK
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
@@ -123,8 +124,8 @@ await setView(savedView(), false);
 document.getElementById('boot')?.remove();
 hud.say(
   document.body.dataset.mode === 'touch'
-    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out.'
-    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out.',
+    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.'
+    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out. Space grabs and throws.',
   6,
 );
 requestAnimationFrame(frame);

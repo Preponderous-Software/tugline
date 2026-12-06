@@ -103,6 +103,21 @@ export function createCanvasView(container) {
       ctx.fill();
     }
 
+    // Debris (GRAB HOOK): salvage to grab; held debris rides on the chain end.
+    const grab = world.grab || {};
+    for (const d of world.debris || []) {
+      if (!d.gone) drawDebris(d);
+    }
+    if (grab.target) {
+      ctx.strokeStyle = 'rgba(127,216,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(X(grab.target.x), Y(grab.target.y), (grab.target.r + 0.3) * cam.ppm, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Trail.
     const tr = fx.trail;
     for (let i = 1; i < tr.length; i++) {
@@ -123,7 +138,8 @@ export function createCanvasView(container) {
     ctx.lineWidth = 3;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    world.nodes.forEach((n, i) => (i ? ctx.lineTo(X(n.x), Y(n.y)) : ctx.moveTo(X(n.x), Y(n.y))));
+    const chainEnd = grab.free ? world.nodes.length - 1 : world.nodes.length; // GRAB HOOK: a free head is off the chain
+    world.nodes.slice(0, chainEnd).forEach((n, i) => (i ? ctx.lineTo(X(n.x), Y(n.y)) : ctx.moveTo(X(n.x), Y(n.y))));
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -160,10 +176,12 @@ export function createCanvasView(container) {
     const ht = heat(fx, world);
     ctx.fillStyle = `rgb(${58 + 197 * ht},${54 + 106 * ht},${50 + 14 * ht})`;
     ctx.beginPath();
-    ctx.arc(X(hd.x), Y(hd.y), hd.r * u, 0, Math.PI * 2);
+    // GRAB HOOK: holding something, the head is a small claw on top of it; free, it gets a cool rim.
+    const headR = grab.held ? world.p.headRadius * 0.55 : hd.r;
+    ctx.arc(X(hd.x), Y(hd.y), headR * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#23262a';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = grab.free ? (grab.recalling ? '#7fd8ff' : 'rgba(127,216,255,0.6)') : '#23262a';
+    ctx.lineWidth = grab.free ? 3 : 2;
     ctx.stroke();
 
     // Sparks and rings.
@@ -181,6 +199,43 @@ export function createCanvasView(container) {
       ctx.stroke();
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Salvage, top-down: fuel tank (capsule), dead satellite (box + panels), scrap plate (shard). */
+  function drawDebris(d) {
+    const u = cam.ppm;
+    ctx.save();
+    ctx.translate(X(d.x), Y(d.y));
+    ctx.rotate(d.a);
+    if (d.kind === 'tank') {
+      ctx.fillStyle = '#b8462e';
+      ctx.beginPath();
+      ctx.roundRect(-d.r * u, -d.r * 0.62 * u, 2 * d.r * u, 1.24 * d.r * u, 0.6 * d.r * u);
+      ctx.fill();
+      ctx.fillStyle = '#e8d8b0';
+      ctx.fillRect(-0.15 * d.r * u, -d.r * 0.62 * u, 0.3 * d.r * u, 1.24 * d.r * u);
+    } else if (d.kind === 'sat') {
+      ctx.fillStyle = '#2c4f7a';
+      ctx.fillRect(-d.r * u, -0.3 * d.r * u, 2 * d.r * u, 0.6 * d.r * u);
+      ctx.fillStyle = '#c9b98a';
+      ctx.fillRect(-0.38 * d.r * u, -0.45 * d.r * u, 0.76 * d.r * u, 0.9 * d.r * u);
+      ctx.strokeStyle = '#7fd8ff55';
+      ctx.lineWidth = 1;
+      for (const sx of [-0.75, 0.75]) ctx.strokeRect((sx - 0.2) * d.r * u, -0.3 * d.r * u, 0.4 * d.r * u, 0.6 * d.r * u);
+    } else {
+      ctx.fillStyle = '#8f949a';
+      ctx.beginPath();
+      ctx.moveTo(-d.r * u, -0.5 * d.r * u);
+      ctx.lineTo(0.7 * d.r * u, -0.8 * d.r * u);
+      ctx.lineTo(d.r * u, 0.4 * d.r * u);
+      ctx.lineTo(-0.4 * d.r * u, 0.8 * d.r * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#4a4f55';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function screenToWorld(sx, sy) {
