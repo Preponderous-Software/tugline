@@ -1,5 +1,5 @@
 // Headless balance check: a simple bot plays a full run and prints how each wave went.
-// Usage: node tools/run-bot.mjs [seed] [quick]
+// Usage: node tools/run-bot.mjs [seed] [quick|endless]
 // The bot swings in circles drifting toward the nearest enemy and always takes the first upgrade. It is a rough
 // yardstick for wave length and difficulty, not a good player.
 import { createWorld, step } from '../src/sim/world.js';
@@ -7,7 +7,7 @@ import { createRun, startRun, pickUpgrade } from '../src/game/run.js';
 
 const seed = process.argv[2] || 'bot';
 const w = createWorld();
-const run = createRun(seed, { quick: process.argv[3] === 'quick' });
+const run = createRun(seed, { quick: process.argv[3] === 'quick', endless: process.argv[3] === 'endless' });
 startRun(w, run);
 const dt = 1 / w.p.hz;
 let t = 0;

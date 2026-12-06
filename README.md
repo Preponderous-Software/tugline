@@ -47,7 +47,7 @@ The engine is a spring with a force cap. Every input device sets an **offset**, 
 
 ## Runs
 
-The start screen offers **Start run** and **Sandbox**. Sandbox is the practice arena described above, unchanged. A run is a fight of about 10 minutes through 8 waves and a boss in the debris belt:
+The start screen offers **Start run**, **Endless** and **Sandbox**. Sandbox is the practice arena described above, unchanged. A run is a fight of about 10 minutes through 8 waves and a boss in the debris belt:
 
 - **Enemies** are physics bodies, so your head knocks them around, and they hurt you through the same impact rule (`0.25 · m · (v − 6)²` with *their* mass and the closing speed).
   - **Pirate skiff**: light and fast. It lines up (it glows), then rams you.
@@ -58,6 +58,7 @@ The start screen offers **Start run** and **Sandbox**. Sandbox is the practice a
 - **Upgrades:** after each wave, pick 1 of 3 (click, tap, keys 1/2/3, or the gamepad d-pad and A). Each one changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. The run's seed decides which three you're offered, so the same seed always offers the same choices.
 - **Health:** the hull has 150 hp in a run and doesn't regenerate. You get 35 hp back with each upgrade. The red ring around the tug is your health.
 - **Score** is the damage you deal times a hit-speed multiplier: 1× at 10 m/s closing speed, rising to 3× at 30 m/s. Knocking an enemy into another one, and batted slugs and mines, also score.
+- **Endless:** a third button on the start screen (key **2**; Sandbox is now **3**). Waves are generated from the daily seed and never stop: they start small, pass the normal run's size around wave 8, and a Breaker arrives every 5th wave. Later waves have tougher hulls and harder hits, no more than 12 enemies are out at once (the rest of the wave waits its turn), and once the upgrades run out you're offered an Overhaul (full hull). Endless keeps its own best table.
 - **Daily seed:** the seed is today's date, so everyone gets the same run that day. The best 10 scores are kept in this browser's localStorage (`tugline.best.v1`).
 - **URL parameters for testing:** `?seed=anything` sets the seed, and `?quick=1` makes every wave a single weak enemy. Quick runs keep their scores in a separate table.
 
