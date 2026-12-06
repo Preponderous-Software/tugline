@@ -214,12 +214,13 @@ async function grabFlow(page, label, shot) {
       g3 = await grabState(page);
     }
   }
-  check(`${label}: middle click throws the head off the chain`, g3.free && g3.releases > g2.releases, `free ${g3.free}`);
-  await page.waitForTimeout(400);
+  check(`${label}: middle click throws the head off the chain`, g3.free && g3.releases > g2.releases, `free ${g3.free}; ${JSON.stringify(g3)}`);
+  // Recall straight away: with the tug drifting alongside, the 0.6 s auto re-latch would otherwise
+  // often catch the head first. Baseline is the latch count when the head was seen free.
+  const latchesBefore = g3.latches;
+  await page.mouse.down({ button: 'left' });
   await snap(page, { path: path.join(OUT, `${shot}-free.png`) });
   // Wait on the latch counter (sim time can run slower than real time on a loaded machine).
-  const latchesBefore = (await grabState(page)).latches;
-  await page.mouse.down({ button: 'left' });
   const back = await page
     .waitForFunction((n) => window.__tugline.world.stats.latches > n && !window.__tugline.world.grab.free, latchesBefore, { timeout: 20000 })
     .then(() => true, () => false);
