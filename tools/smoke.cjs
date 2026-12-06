@@ -160,14 +160,14 @@ async function chaseDebris(page, seconds) {
 
 /** Sum of grab-system actions, to wait on instead of fixed sleeps. */
 const actions = (page) => page.evaluate(() => { const s = window.__tugline.world.stats; return (s.grabs || 0) + (s.throws || 0) + (s.releases || 0) + (s.latches || 0); });
-const waitAction = (page, before) => page.waitForFunction((n) => { const s = window.__tugline.world.stats; return (s.grabs || 0) + (s.throws || 0) + (s.releases || 0) + (s.latches || 0) > n; }, before, { timeout: 3000 }).catch(() => {});
+const waitAction = (page, before) => page.waitForFunction((n) => { const s = window.__tugline.world.stats; return (s.grabs || 0) + (s.throws || 0) + (s.releases || 0) + (s.latches || 0) > n; }, before, { timeout: 10000 }).catch(() => {});
 
 /** Real-input grab flow: chase debris, Space to grab, swing, Space to throw, middle click to throw the head, hold left to recall. */
 async function grabFlow(page, label, shot) {
   const reached = await chaseDebris(page, 20);
   await page.keyboard.press('Space');
   // Wait for the game to act on the key (a fixed sleep is flaky on a busy machine).
-  await page.waitForFunction(() => window.__tugline.world.grab.held, null, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(() => window.__tugline.world.grab.held, null, { timeout: 10000 }).catch(() => {});
   // Let the mass blend in (100 ms of game time; waited on, since sim time can lag real time).
   await page.waitForFunction(() => window.__tugline.world.grab.blend >= 1, null, { timeout: 5000 }).catch(() => {});
   const g1 = await grabState(page);
@@ -177,7 +177,7 @@ async function grabFlow(page, label, shot) {
   await snap(page, { path: path.join(OUT, `${shot}-held.png`) });
   const throwsBefore = (await grabState(page)).throws;
   await page.keyboard.press('Space');
-  await page.waitForFunction((n) => window.__tugline.world.stats.throws > n, throwsBefore, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction((n) => window.__tugline.world.stats.throws > n, throwsBefore, { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(50);
   const g2 = await grabState(page);
   const thrown = await page.evaluate((id) => {
@@ -205,6 +205,10 @@ async function grabFlow(page, label, shot) {
       }
     });
     const before = await actions(page);
+    // Click on the tug itself: where the circle ended can be over a corner chip or reel button,
+    // which would take the middle click instead of the stage.
+    const tug = await page.evaluate(() => { const s = window.__tugline.world.ship; const p = window.__tugline.worldToScreen(s.x, s.y); return { x: p.sx, y: p.sy }; });
+    await page.mouse.move(tug.x, tug.y);
     await page.mouse.down({ button: 'middle' });
     await page.mouse.up({ button: 'middle' });
     await waitAction(page, before);
@@ -258,9 +262,11 @@ async function grabFlow(page, label, shot) {
     await page.waitForTimeout(400);
     const resumed = await page.evaluate((t) => ({ open: !document.querySelector('.help').hidden, moved: window.__tugline.world.t > t }), pt0);
     check('desktop: Escape pauses with help open, and again resumes', paused.open && paused.still && !resumed.open && resumed.moved, JSON.stringify({ paused, resumed }));
-    const lenBefore = s1.len;
+    const lenBefore = (await stats(page)).len;
+    const rt0 = await page.evaluate(() => window.__tugline.world.t);
     await page.mouse.down({ button: 'left' });
-    await page.waitForTimeout(800);
+    // 0.8 s of game time, not wall time: the sim can lag on a busy machine.
+    await page.waitForFunction((t) => window.__tugline.world.t > t + 0.8, rt0, { timeout: 10000 }).catch(() => {});
     await page.mouse.up({ button: 'left' });
     const s2 = await stats(page);
     check('desktop: holding left click reels in', s2.len < lenBefore - 0.3, `${lenBefore.toFixed(2)} -> ${s2.len.toFixed(2)} m`);
