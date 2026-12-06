@@ -1,5 +1,21 @@
 // 2D fallback view: top-down canvas drawing of the same world. Never loads three.js.
 import { heat } from '../fx.js';
+import { drawRunBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
+
+/** A pre-rendered radial glow in one colour, drawn scaled with drawImage (no per-frame gradients). */
+function glowSprite(r, g, b) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const grad = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, `rgba(255,255,255,1)`);
+  grad.addColorStop(0.18, `rgba(${r},${g},${b},0.8)`);
+  grad.addColorStop(0.5, `rgba(${r},${g},${b},0.22)`);
+  grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = grad;
+  x.fillRect(0, 0, 64, 64);
+  return c;
+}
 
 export function createCanvasView(container) {
   const canvas = document.createElement('canvas');
@@ -30,6 +46,11 @@ export function createCanvasView(container) {
   }
   resize();
 
+  const glowHot = glowSprite(255, 150, 60);
+  const glowWhite = glowSprite(255, 230, 190);
+  const glowWell = glowSprite(255, 90, 30);
+  let clock = 0;
+
   const X = (x) => (x - cam.x) * cam.ppm + w / 2;
   const Y = (y) => (y - cam.y) * cam.ppm + h / 2;
 
@@ -59,11 +80,17 @@ export function createCanvasView(container) {
       ctx.arc(X(0), Y(0), r * cam.ppm, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(255,160,64,0.7)';
-    ctx.lineWidth = 3;
+    // Soft edge (a pull home, not a wall): a faint dashed ring.
+    ctx.strokeStyle = 'rgba(255,160,64,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 10]);
     ctx.beginPath();
     ctx.arc(X(0), Y(0), R * cam.ppm, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    clock += dt;
+    drawWells(world);
 
     // Hulks.
     for (const d of world.dummies) {
@@ -103,27 +130,36 @@ export function createCanvasView(container) {
       ctx.fill();
     }
 
-    // Trail.
-    const tr = fx.trail;
-    for (let i = 1; i < tr.length; i++) {
-      const a = tr[i - 1];
-      const b = tr[i];
-      const f = (i / tr.length) * Math.min(1, Math.max(0, (b.speed - 4) / 20));
-      if (f <= 0.01) continue;
-      ctx.strokeStyle = `rgba(255,${150 + 60 * f},64,${f})`;
-      ctx.lineWidth = world.head.r * cam.ppm * 1.2 * f;
-      ctx.beginPath();
-      ctx.moveTo(X(a.x), Y(a.y));
-      ctx.lineTo(X(b.x), Y(b.y));
-      ctx.stroke();
+    // Debris (GRAB HOOK): salvage to grab; held debris rides on the chain end.
+    const grab = world.grab || {};
+    for (const d of world.debris || []) {
+      if (!d.gone) drawDebris(d);
     }
+    if (grab.target) {
+      ctx.strokeStyle = 'rgba(127,216,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(X(grab.target.x), Y(grab.target.y), (grab.target.r + 0.3) * cam.ppm, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    drawRunBodies(ctx, world, fx, X, Y, cam.ppm); // run mode only; no-op in the sandbox
+
+
+    // Trail: a glowing ribbon, a wide dim pass then a hot thin core, added onto the scene.
+    drawTrail(fx.trail, world.head.r);
 
     // Chain.
     ctx.strokeStyle = '#8a8f96';
     ctx.lineWidth = 3;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    world.nodes.forEach((n, i) => (i ? ctx.lineTo(X(n.x), Y(n.y)) : ctx.moveTo(X(n.x), Y(n.y))));
+    // The chain pays out of the winch's fairlead, a little off the ship's centre toward the chain.
+    const n1 = world.nodes[1] || world.head;
+    const fa = Math.atan2(n1.y - s.y, n1.x - s.x);
+    const chainEnd = grab.free ? world.nodes.length - 1 : world.nodes.length; // GRAB HOOK: a free head is off the chain
+    world.nodes.slice(0, chainEnd).forEach((n, i) => (i ? ctx.lineTo(X(n.x), Y(n.y)) : ctx.moveTo(X(n.x + Math.cos(fa) * 0.6), Y(n.y + Math.sin(fa) * 0.6))));
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -146,7 +182,9 @@ export function createCanvasView(container) {
     ctx.beginPath();
     ctx.arc(-1.2 * u, 0, (0.15 + tm * 0.3) * u, 0, Math.PI * 2);
     ctx.fill();
+    drawTugDetails(u, tm);
     ctx.restore();
+    drawWinch(s, fa, u);
     if (s.hp < world.p.shipHp) {
       ctx.strokeStyle = '#ff4040';
       ctx.lineWidth = 3;
@@ -160,11 +198,16 @@ export function createCanvasView(container) {
     const ht = heat(fx, world);
     ctx.fillStyle = `rgb(${58 + 197 * ht},${54 + 106 * ht},${50 + 14 * ht})`;
     ctx.beginPath();
-    ctx.arc(X(hd.x), Y(hd.y), hd.r * u, 0, Math.PI * 2);
+    // GRAB HOOK: holding something, the head is a small claw on top of it; free, it gets a cool rim.
+    const headR = grab.held ? world.p.headRadius * 0.55 : hd.r;
+    ctx.arc(X(hd.x), Y(hd.y), headR * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#23262a';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = grab.free ? (grab.recalling ? '#7fd8ff' : 'rgba(127,216,255,0.6)') : '#23262a';
+    ctx.lineWidth = grab.free ? 3 : 2;
     ctx.stroke();
+    if (ht > 0.02) additive(glowHot, hd.x, hd.y, hd.r * (2 + 4 * ht), Math.min(1, ht * 1.2));
+
+    drawChunks(fx.chunks);
 
     // Sparks and rings.
     for (const p of fx.sparks) {
@@ -180,7 +223,194 @@ export function createCanvasView(container) {
       ctx.arc(X(r.x), Y(r.y), (0.3 + r.size * t) * u, 0, Math.PI * 2);
       ctx.stroke();
     }
+    drawBlooms(fx.blooms);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Salvage, top-down: fuel tank (capsule), dead satellite (box + panels), scrap plate (shard). */
+  function drawDebris(d) {
+    const u = cam.ppm;
+    ctx.save();
+    ctx.translate(X(d.x), Y(d.y));
+    ctx.rotate(d.a);
+    if (d.kind === 'tank') {
+      ctx.fillStyle = '#b8462e';
+      ctx.beginPath();
+      ctx.roundRect(-d.r * u, -d.r * 0.62 * u, 2 * d.r * u, 1.24 * d.r * u, 0.6 * d.r * u);
+      ctx.fill();
+      ctx.fillStyle = '#e8d8b0';
+      ctx.fillRect(-0.15 * d.r * u, -d.r * 0.62 * u, 0.3 * d.r * u, 1.24 * d.r * u);
+    } else if (d.kind === 'sat') {
+      ctx.fillStyle = '#2c4f7a';
+      ctx.fillRect(-d.r * u, -0.3 * d.r * u, 2 * d.r * u, 0.6 * d.r * u);
+      ctx.fillStyle = '#c9b98a';
+      ctx.fillRect(-0.38 * d.r * u, -0.45 * d.r * u, 0.76 * d.r * u, 0.9 * d.r * u);
+      ctx.strokeStyle = '#7fd8ff55';
+      ctx.lineWidth = 1;
+      for (const sx of [-0.75, 0.75]) ctx.strokeRect((sx - 0.2) * d.r * u, -0.3 * d.r * u, 0.4 * d.r * u, 0.6 * d.r * u);
+    } else {
+      ctx.fillStyle = '#8f949a';
+      ctx.beginPath();
+      ctx.moveTo(-d.r * u, -0.5 * d.r * u);
+      ctx.lineTo(0.7 * d.r * u, -0.8 * d.r * u);
+      ctx.lineTo(d.r * u, 0.4 * d.r * u);
+      ctx.lineTo(-0.4 * d.r * u, 0.8 * d.r * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#4a4f55';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // --- Helpers for the well, trail, tug details, debris and blooms ---
+
+  /** Draw a glow sprite centred on world (x, y), `size` metres across, with additive blending. */
+  function additive(img, x, y, size, alpha) {
+    const px = size * cam.ppm;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, X(x) - px / 2, Y(y) - px / 2, px, px);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Gravity wells: dashed rings where the pull is 6, 2.5 and 1.2 m/s², crawling inward, and a dark core. */
+  function drawWells(world) {
+    const G = world.p.wellStrength || 0;
+    const k = Math.min(1, G / 120);
+    for (const well of world.wells || []) {
+      const cx = X(well.x);
+      const cy = Y(well.y);
+      const gm = G * well.strength;
+      const reach = (a) => Math.sqrt(Math.max(0, gm / a - well.radius * well.radius));
+      if (k > 0) {
+        additive(glowWell, well.x, well.y, reach(1.2) * 2, 0.12 + 0.2 * k);
+        const levels = [6, 2.5, 1.2];
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) {
+          const rr = reach(levels[i]);
+          if (rr <= well.radius * 1.05) continue;
+          ctx.strokeStyle = `rgba(255,138,58,${(0.5 - i * 0.12) * (0.4 + 0.6 * k)})`;
+          ctx.setLineDash([0.5 * cam.ppm, 0.45 * cam.ppm]);
+          ctx.lineDashOffset = -((clock * cam.ppm * (1.2 - i * 0.3) * (0.4 + k)) % (0.95 * cam.ppm));
+          ctx.beginPath();
+          ctx.arc(cx, cy, rr * cam.ppm, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+      }
+      ctx.fillStyle = '#050505';
+      ctx.beginPath();
+      ctx.arc(cx, cy, well.radius * 0.6 * cam.ppm, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,106,32,${0.35 + 0.6 * k})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, well.radius * 0.72 * cam.ppm, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawTrail(tr, r) {
+    if (tr.length < 2) return;
+    ctx.globalCompositeOperation = 'lighter'; // butt caps: round ones overlap into bright beads
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 1; i < tr.length; i++) {
+        const a = tr[i - 1];
+        const b = tr[i];
+        const sp = Math.min(1, Math.max(0, ((a.speed + b.speed) / 2 - 4) / 20));
+        const f = (i / tr.length) * sp;
+        if (f <= 0.01) continue;
+        if (pass === 0) {
+          ctx.strokeStyle = `rgba(255,${90 + 60 * f},30,${0.35 * f})`;
+          ctx.lineWidth = r * cam.ppm * (0.6 + 1.8 * f);
+        } else {
+          ctx.strokeStyle = `rgba(255,${170 + 70 * f * f},${90 + 120 * f * f},${f})`;
+          ctx.lineWidth = r * cam.ppm * 0.5 * f;
+        }
+        ctx.beginPath();
+        ctx.moveTo(X(a.x), Y(a.y));
+        ctx.lineTo(X(b.x), Y(b.y));
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Drawn in the tug's frame (x forward): twin nozzles, a lit windscreen, the roof beacon. */
+  function drawTugDetails(u, tm) {
+    ctx.fillStyle = '#8a5a22';
+    ctx.fillRect(0.25 * u, -0.5 * u, 0.75 * u, 1.0 * u); // cab
+    ctx.fillStyle = '#7fd8ff';
+    ctx.fillRect(0.95 * u, -0.4 * u, 0.07 * u, 0.8 * u); // windscreen
+    ctx.globalCompositeOperation = 'lighter';
+    for (const z of [-0.42, 0.42]) {
+      ctx.fillStyle = `rgba(58,156,255,${0.25 + 0.6 * tm})`;
+      ctx.beginPath();
+      ctx.moveTo(-1.0 * u, (z - 0.18) * u);
+      ctx.lineTo((-1.15 - 0.2 - 1.1 * tm) * u, z * u);
+      ctx.lineTo(-1.0 * u, (z + 0.18) * u);
+      ctx.fill();
+    }
+    const ph = clock % 1.1;
+    if (ph < 0.08 || (ph > 0.18 && ph < 0.26)) {
+      ctx.fillStyle = 'rgba(255,90,26,0.9)';
+      ctx.beginPath();
+      ctx.arc(0.5 * u, 0, 0.22 * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** The winch turret on top of the tug, its arm pointing along the chain. */
+  function drawWinch(s, fa, u) {
+    ctx.save();
+    ctx.translate(X(s.x), Y(s.y));
+    ctx.rotate(fa);
+    ctx.fillStyle = '#23262a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.42 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6a5a40';
+    ctx.fillRect(-0.24 * u, -0.3 * u, 0.48 * u, 0.6 * u); // drum
+    ctx.fillStyle = '#ffa040';
+    ctx.fillRect(-0.3 * u, -0.36 * u, 0.6 * u, 0.07 * u);
+    ctx.fillRect(-0.3 * u, 0.29 * u, 0.6 * u, 0.07 * u);
+    ctx.fillStyle = '#4a4f55';
+    ctx.fillRect(0.1 * u, -0.07 * u, 0.5 * u, 0.14 * u); // arm to the fairlead
+    ctx.restore();
+  }
+
+  function drawChunks(chunks) {
+    for (const c of chunks) {
+      const f = c.life / c.max;
+      const sz = c.size * Math.min(1, f * 2.5) * cam.ppm;
+      const hot = Math.max(0, f - 0.6) / 0.4;
+      ctx.save();
+      ctx.translate(X(c.x), Y(c.y));
+      ctx.rotate(c.rx);
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(c.ry))); // tumbling plate foreshortens
+      const base = c.tint < 0.6 ? [190, 150, 45] : [115, 120, 128];
+      ctx.fillStyle = `rgb(${base[0] + (255 - base[0]) * hot},${base[1] + (140 - base[1]) * hot},${base[2] + (40 - base[2]) * hot})`;
+      ctx.beginPath();
+      ctx.moveTo(-sz, -sz * 0.6);
+      ctx.lineTo(sz * 0.9, -sz * 0.3);
+      ctx.lineTo(sz * 0.4, sz * 0.7);
+      ctx.lineTo(-sz * 0.7, sz * 0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawBlooms(blooms) {
+    for (const b of blooms) {
+      const f = b.life / b.max;
+      additive(glowWhite, b.x, b.y, b.size * (1.3 - 0.3 * f) * 1.4, Math.min(1, f * (0.6 + 0.6 * Math.min(1, b.k))));
+    }
   }
 
   function screenToWorld(sx, sy) {

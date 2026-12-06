@@ -3,6 +3,10 @@
 // the ship pulls the head. No randomness: the same inputs give the same run.
 import { DEFAULTS } from './params.js';
 import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
+// Grab/throw/recall and free debris live in grab.js + debris.js; the hooks below are marked GRAB HOOK.
+import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree } from './grab.js';
+import { createWells, applyGravity } from './gravity.js';
+import { wall } from './phys.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -57,6 +61,10 @@ export function createWorld(overrides = {}) {
     dead: 0,
   }));
   w.spinners = [makeSpinner(w, -3, 13, 's0')];
+  initGrab(w); // GRAB HOOK: w.debris and w.grab
+  // Run-mode hook: plugins ({ tick(w, dt), substep(w, h) }) added by src/game/run.js. Empty in the sandbox.
+  w.plugins = [];
+  w.wells = createWells(); // gravity wells, see gravity.js
   return w;
 }
 
@@ -104,14 +112,14 @@ function quadDrag(b, h, q, above) {
 }
 
 /** Max-length constraint between two particles (slack allowed). */
-function maxLength(a, b, rest) {
+function maxLength(a, b, rest, k = 1) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const d = Math.hypot(dx, dy);
   if (d <= rest || d === 0) return;
   const wsum = a.im + b.im;
   if (wsum === 0) return;
-  const c = (d - rest) / (d * wsum);
+  const c = (k * (d - rest)) / (d * wsum);
   a.x += dx * c * a.im;
   a.y += dy * c * a.im;
   b.x -= dx * c * b.im;
@@ -164,22 +172,8 @@ function resolve(a, b, n, h, e) {
 /** A static circle (posts) treated as infinite mass. */
 const STATIC = (x, y, r) => ({ x, y, px: x, py: y, im: 0, m: 0, r });
 
-function arenaWall(b, R, h) {
-  const d = Math.hypot(b.x, b.y);
-  const lim = R - b.r;
-  if (d <= lim) return;
-  const nx = b.x / d;
-  const ny = b.y / d;
-  const v = velocity(b, h);
-  b.x = nx * lim;
-  b.y = ny * lim;
-  const vn = v.x * nx + v.y * ny;
-  if (vn > 0) {
-    v.x -= 1.5 * vn * nx;
-    v.y -= 1.5 * vn * ny;
-  }
-  setVelocity(b, v.x, v.y, h);
-}
+// One arena edge for every body: the soft boundary lives in phys.js.
+const arenaWall = wall;
 
 function emit(w, e) {
   e.t = w.t;
@@ -192,6 +186,7 @@ function emit(w, e) {
  */
 export function step(w, input, dt = 1 / w.p.hz) {
   const p = w.p;
+  queueGrab(w, input); // GRAB HOOK: a press during hitstop still counts
   if (w.hitstop > 0) {
     w.hitstop -= dt * 1000;
     return;
@@ -224,6 +219,9 @@ export function step(w, input, dt = 1 / w.p.hz) {
       }
     }
   }
+  for (const pl of w.plugins) pl.tick?.(w, dt); // run-mode hook (enemies, waves)
+
+  grabTick(w, input, dt); // GRAB HOOK: presses, mass blend, re-latch
 
   const h = dt / p.substeps;
   for (let s = 0; s < p.substeps; s++) {
@@ -235,6 +233,9 @@ export function step(w, input, dt = 1 / w.p.hz) {
     ship.ay += f.y * ship.im;
     quadDrag(ship, h, p.shipDragQ, p.shipSoftSpeed);
     quadDrag(head, h, p.headDragQ, 0);
+    grabForces(w, h); // GRAB HOOK: winch a free head home
+    // Gravity wells pull the tug, every chain link and the head (src/sim/gravity.js).
+    applyGravity(w, w.nodes);
 
     for (const d of w.dummies) {
       if (d.dead) continue;
@@ -260,10 +261,12 @@ export function step(w, input, dt = 1 / w.p.hz) {
     w.nodes.forEach((b, i) => integrate(b, h, i === 0 ? p.dampShip : i === last ? p.dampHead : p.dampLink));
     for (const d of w.dummies) if (!d.dead) integrate(d, h, 0.2);
     for (const sp of w.spinners) integrate(sp.head, h, 0.05);
+    stepFree(w, h); // GRAB HOOK: debris, and swept test for a free head
 
     // Constraints.
     for (let it = 0; it < p.iterations; it++) {
-      for (let i = 0; i < last; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest);
+      const tied = headFree(w) ? last - 1 : last; // GRAB HOOK: a free head is off the chain
+      for (let i = 0; i < tied; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest, p.chainStiff ?? 1); // chainStiff < 1: run upgrade
       for (const sp of w.spinners) {
         const c = STATIC(sp.cx, sp.cy, 0);
         const dx = sp.head.x - c.x;
@@ -275,6 +278,8 @@ export function step(w, input, dt = 1 / w.p.hz) {
     }
 
     collide(w, h);
+    afterCollide(w, h); // GRAB HOOK: debris collisions, pin held debris to the head
+    for (const pl of w.plugins) pl.substep?.(w, h); // run-mode hook (enemies, waves)
   }
 }
 
@@ -382,4 +387,9 @@ export function applyParam(w, key, value) {
   if (key === 'headMass') setMass(w.head, value);
   if (key === 'chainLength') w.len = value;
   if (key === 'links') buildChain(w);
+  if (key === 'shipMass') setMass(w.ship, value); // used by run upgrades
+  if (key === 'headRadius') w.head.r = value; // used by run upgrades
 }
+
+// Physics helpers shared with src/sim/enemies.js (run mode). Read-only use; not part of the sandbox.
+export const kit = { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit };

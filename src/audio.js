@@ -69,5 +69,17 @@ export function playEvent(e) {
     case 'clank':
       tone('triangle', 600 + e.vn * 20, 400, 0.08, 0.08);
       break;
+    case 'grab':
+    case 'latch':
+      tone('square', 300, 520, 0.07, 0.12);
+      break;
+    case 'throw':
+    case 'release':
+      tone('triangle', 520, 260, 0.12, 0.12);
+      break;
+    case 'burst':
+      tone('sawtooth', 120, 25, 0.7, 0.4);
+      noiseBurst(0.6, 0.7, 3000);
+      break;
   }
 }

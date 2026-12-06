@@ -136,8 +136,13 @@ test('a broken hulk respawns at full health', () => {
   w.spinners = [];
   const d = w.dummies[0];
   d.hp = 1;
-  run(w, circle(9, 0.9), 25);
+  // Any solid hit breaks it; the exact orbit that lands one depends on tuning, so try a few.
+  for (const r of [9, 7, 11, 5]) {
+    if (w.stats.breaks) break;
+    run(w, circle(r, 0.9), 12);
+  }
   assert.ok(w.stats.breaks >= 1, 'nothing broke');
+  run(w, { ox: 0, oy: 0 }, w.p.dummyRespawn + 0.5);
   assert.ok(w.events.some((e) => e.type === 'respawn'));
 });
 

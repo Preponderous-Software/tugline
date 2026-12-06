@@ -1,6 +1,11 @@
 // Contextual HUD: floating damage numbers, short toasts, and the touch drag line.
 // Nothing sits on screen permanently except the two corner buttons.
 
+import { ENEMY_TYPES } from '../sim/enemies.js';
+
+const ENEMY_NAMES = Object.fromEntries(Object.entries(ENEMY_TYPES).map(([k, v]) => [k, v.name]));
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+
 export function createHud(root) {
   const layer = document.createElement('div');
   layer.className = 'hud';
@@ -13,6 +18,18 @@ export function createHud(root) {
   drag.classList.add('drag');
   drag.innerHTML = '<line/><circle class="anchor" r="10"/><circle class="finger" r="18"/>';
   root.appendChild(drag);
+  // Mouse steering reticle: replaces the system pointer over the arena, with a faint pull line from the tug.
+  const aim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  aim.classList.add('aim');
+  aim.innerHTML = '<line/><circle r="11"/><circle class="dot" r="2.5"/>';
+  root.appendChild(aim);
+
+  // Name tags: what is near the tug or was just hit, with a health bar where it has health.
+  const tagLayer = document.createElement('div');
+  tagLayer.className = 'tags';
+  root.appendChild(tagLayer);
+  const tagEls = new Map(); // id -> element
+  const recentHits = new Map(); // id -> seconds left showing
 
   const numbers = []; // { el, x, y, age }
   let toastTimer = 0;
@@ -25,6 +42,7 @@ export function createHud(root) {
 
   function onEvent(e) {
     if (e.type === 'hit') {
+      if (e.id) recentHits.set(e.id, 2.5);
       const el = document.createElement('div');
       el.className = 'num' + (e.dmg >= 30 ? ' big' : '');
       el.textContent = Math.round(e.dmg);
@@ -33,12 +51,18 @@ export function createHud(root) {
       if (e.best && e.dmg >= 15) say(`Best hit: ${Math.round(e.dmg)}`, 1.6);
     } else if (e.type === 'parry') {
       say('Parried', 0.9);
-    } else if (e.type === 'break') {
+    } else if (e.type === 'break' && !e.enemy) { // run-mode kills have their own feedback
       say('Hulk broken', 1.2);
+    } else if (e.type === 'grab') {
+      say(`Grabbed a ${e.label} (${e.m} kg)`, 1.4);
+    } else if (e.type === 'release') {
+      say('Head thrown. Hold Reel in or press Grab to call it back.', 2);
+    } else if (e.type === 'burst') {
+      say('Fuel tank burst', 1.2);
     }
   }
 
-  function update(dt, view, input) {
+  function update(dt, view, input, world) {
     for (const n of numbers) {
       n.age += dt;
       const p = view.worldToScreen(n.x, n.y);
@@ -51,6 +75,28 @@ export function createHud(root) {
       toastTimer -= dt;
       if (toastTimer <= 0) toast.classList.remove('show');
     }
+
+    // Reticle only while the pointer is over the arena itself (menus and panels keep the normal pointer).
+    const c = input.state.mode === 'mouse' ? input.state.cursor : null;
+    const overArena = c && document.elementFromPoint(c.sx, c.sy)?.closest('#stage');
+    aim.style.display = overArena ? 'block' : 'none';
+    if (overArena) {
+      const [line, ring, dot] = aim.children;
+      ring.setAttribute('cx', c.sx);
+      ring.setAttribute('cy', c.sy);
+      dot.setAttribute('cx', c.sx);
+      dot.setAttribute('cy', c.sy);
+      const t = world ? view.worldToScreen(world.ship.x, world.ship.y) : null;
+      line.style.display = t ? '' : 'none';
+      if (t) {
+        line.setAttribute('x1', t.sx);
+        line.setAttribute('y1', t.sy);
+        line.setAttribute('x2', c.sx);
+        line.setAttribute('y2', c.sy);
+      }
+    }
+
+    if (world) updateTags(world, view, dt);
 
     const d = input.state.mode === 'touch' ? input.state.drag : null;
     drag.style.display = d ? 'block' : 'none';
@@ -65,6 +111,45 @@ export function createHud(root) {
       f.setAttribute('cx', d.x);
       f.setAttribute('cy', d.y);
     }
+  }
+
+  /** Everything that can carry a tag: { id, x, y, r, name, hp (0..1 or null) }. */
+  function taggable(world) {
+    const out = [];
+    for (const e of world.enemies || []) if (!e.dead) out.push({ id: e.id, x: e.x, y: e.y, r: e.r, name: ENEMY_NAMES[e.type] || e.type, hp: e.hp / e.maxHp, foe: true });
+    for (const d of world.dummies || []) if (!d.dead) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: 'Hulk (practice)', hp: d.hp / world.p.dummyHp });
+    const held = world.grab?.held;
+    for (const d of world.debris || []) if (!d.gone && d !== held) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: cap(d.label) + ' · grab', hp: null });
+    return out;
+  }
+
+  function updateTags(world, view, dt) {
+    for (const [id, t] of recentHits) (t > dt ? recentHits.set(id, t - dt) : recentHits.delete(id));
+    const s = world.ship;
+    const near = taggable(world)
+      .map((o) => ({ ...o, d: Math.hypot(o.x - s.x, o.y - s.y) - o.r }))
+      .filter((o) => o.d < 9 || recentHits.has(o.id))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 5);
+    const keep = new Set();
+    for (const o of near) {
+      const p = view.worldToScreen(o.x, o.y + o.r + 0.4);
+      if (!p) continue;
+      keep.add(o.id);
+      let el = tagEls.get(o.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = '<span class="n"></span><span class="bar"><i></i></span>';
+        tagLayer.appendChild(el);
+        tagEls.set(o.id, el);
+      }
+      el.className = 'nametag' + (o.foe ? ' foe' : '') + (recentHits.has(o.id) ? ' hit' : '');
+      el.firstChild.textContent = o.name;
+      el.lastChild.style.display = o.hp == null ? 'none' : '';
+      if (o.hp != null) el.lastChild.firstChild.style.width = `${Math.max(0, Math.min(1, o.hp)) * 100}%`;
+      el.style.transform = `translate(${p.sx}px, ${p.sy}px) translate(-50%, 0)`;
+    }
+    for (const [id, el] of tagEls) if (!keep.has(id)) (el.remove(), tagEls.delete(id));
   }
 
   return { onEvent, update, say };

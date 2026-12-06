@@ -5,6 +5,9 @@ import { createInput } from './input.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
+import { createRunUi } from './ui/run-ui.js';
+import { createHelp } from './ui/help.js';
+import { createCoach } from './ui/coach.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -12,8 +15,13 @@ const app = document.getElementById('app');
 const viewBtn = document.getElementById('view-btn');
 const tuneBtn = document.getElementById('tune-btn');
 
-const world = createWorld();
-for (const [k, v] of Object.entries(loadTune())) applyParam(world, k, v);
+// Run mode swaps the world (run world <-> sandbox world), so it is `let` and rebuilt by sandboxWorld().
+function sandboxWorld() {
+  const w = createWorld();
+  for (const [k, v] of Object.entries(loadTune())) applyParam(w, k, v);
+  return w;
+}
+let world = sandboxWorld();
 const fx = createFx();
 const hud = createHud(app);
 let view = null;
@@ -23,15 +31,29 @@ const input = createInput(stage, {
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
     document.body.dataset.mode = m;
-    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out.', 4);
-    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out.', 4);
+    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws.', 4);
+    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.', 4);
   },
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
 input.bindReelButton(document.getElementById('reel-out'), -1);
+input.bindGrabButton(document.getElementById('grab-btn')); // GRAB HOOK
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
+const coach = createCoach(app);
+const help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
+
+// Run mode (src/ui/run-ui.js): start screen, waves, upgrade cards, game over.
+const runUi = createRunUi(app, {
+  getWorld: () => world,
+  setWorld: (w) => {
+    world = w;
+    fx.trail.length = 0;
+  },
+  sandboxWorld,
+  hud,
+});
 
 function savedView() {
   const q = new URLSearchParams(location.search).get('view');
@@ -78,7 +100,7 @@ const perf = { frames: 0, time: 0 };
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  acc += dt;
+  if (!help.isOpen) acc += dt; // paused while How to play is open
   const tick = 1 / world.p.hz;
   let n = 0;
   while (acc >= tick && n < 8) {
@@ -91,13 +113,16 @@ function frame(now) {
     fxEvent(fx, e);
     hud.onEvent(e);
     playEvent(e);
+    runUi.onEvent(e); // run mode
   }
   world.events.length = 0;
   fxUpdate(fx, world, dt);
   if (view) {
     view.render(world, fx, dt);
-    hud.update(dt, view, input);
+    hud.update(dt, view, input, world);
+    coach.update(dt, world, input.state.mode);
   }
+  runUi.update(dt, view); // run mode
   perf.frames++;
   perf.time += dt;
   if (!document.body.dataset.ready && view) document.body.dataset.ready = '1';
@@ -123,8 +148,8 @@ await setView(savedView(), false);
 document.getElementById('boot')?.remove();
 hud.say(
   document.body.dataset.mode === 'touch'
-    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out.'
-    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out.',
+    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.'
+    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out. Space grabs and throws.',
   6,
 );
 requestAnimationFrame(frame);

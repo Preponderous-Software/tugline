@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Fast gate before each commit: syntax-check staged JS, then unit tests and vendor check.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(m?js|cjs)$' | grep -v '^vendor/' || true)
+for f in $staged; do node --check "$f"; done
+tools/check.sh --unit

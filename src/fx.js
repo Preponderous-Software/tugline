@@ -1,5 +1,6 @@
 // Effects shared by both views: sparks, shock rings, screen shake and the head's trail.
 // All of it scales with impact energy, so a tap looks like a tap and a full swing looks like a crash.
+import { gravityAccel } from './sim/gravity.js';
 
 const MAX_SPARKS = 500;
 
@@ -11,6 +12,8 @@ export function createFx() {
     trauma: 0,
     shake: { x: 0, y: 0 },
     flash: new Map(), // body id -> seconds of white flash left
+    chunks: [], // broken-hulk debris, render only: { x, y, z, vx, vy, vz, rx, ry, sx, sy, life, max, size, tint }
+    blooms: [], // additive flashes at hit points: { x, y, life, max, size, k }
     seed: 1,
   };
 }
@@ -46,15 +49,19 @@ export function onEvent(fx, e) {
       fx.rings.push({ x: e.x, y: e.y, life: 0.35, max: 0.35, size: 1.5 + 4 * k, color: 'hot' });
       fx.trauma = Math.min(1, fx.trauma + 0.15 + 0.6 * k);
       fx.flash.set(e.id, 0.12);
+      bloom(fx, e.x, e.y, k);
       break;
     }
     case 'break':
+      debris(fx, e.x, e.y);
+      bloom(fx, e.x, e.y, 1.6);
       burst(fx, e.x, e.y, 80, 16, 0, 0, 0.6);
       fx.rings.push({ x: e.x, y: e.y, life: 0.6, max: 0.6, size: 7, color: 'hot' });
       fx.trauma = Math.min(1, fx.trauma + 0.5);
       break;
     case 'parry':
       burst(fx, e.x, e.y, 30, 12, 0, 0, 0);
+      bloom(fx, e.x, e.y, 0.5);
       fx.rings.push({ x: e.x, y: e.y, life: 0.3, max: 0.3, size: 3, color: 'cool' });
       fx.trauma = Math.min(1, fx.trauma + 0.3);
       break;
@@ -68,6 +75,20 @@ export function onEvent(fx, e) {
       break;
     case 'respawn':
       fx.rings.push({ x: e.x, y: e.y, life: 0.5, max: 0.5, size: 2.5, color: 'cool' });
+      break;
+    // Grab events (src/sim/grab.js, debris.js).
+    case 'burst':
+      burst(fx, e.x, e.y, 120, 20, 0, 0, 1);
+      fx.rings.push({ x: e.x, y: e.y, life: 0.7, max: 0.7, size: 8, color: 'hot' });
+      fx.trauma = Math.min(1, fx.trauma + 0.7);
+      break;
+    case 'grab':
+    case 'latch':
+      fx.rings.push({ x: e.x, y: e.y, life: 0.25, max: 0.25, size: 1.5, color: 'cool' });
+      break;
+    case 'throw':
+    case 'release':
+      burst(fx, e.x, e.y, 8, 5, 0, 0, 0);
       break;
   }
 }
@@ -84,6 +105,7 @@ export function update(fx, world, dt) {
   fx.sparks = fx.sparks.filter((s) => s.life > 0);
   for (const r of fx.rings) r.life -= dt;
   fx.rings = fx.rings.filter((r) => r.life > 0);
+  updateChunksAndBlooms(fx, dt, world);
   for (const [k, v] of fx.flash) {
     if (v - dt <= 0) fx.flash.delete(k);
     else fx.flash.set(k, v - dt);
@@ -109,4 +131,75 @@ export function heat(fx, world) {
   if (t.length < 2) return 0;
   const s = t[t.length - 1].speed;
   return Math.max(0, Math.min(1, (s - world.p.dmgV0) / 18));
+}
+
+// --- Debris chunks and hit blooms (render only; the sim never sees them) ---
+
+const MAX_CHUNKS = 64;
+const MAX_BLOOMS = 16;
+
+/** A bright flash at a hit point; k is 0..1 for hits (1 = a full-power hit), more for breaks. */
+function bloom(fx, x, y, k) {
+  if (fx.blooms.length >= MAX_BLOOMS) fx.blooms.shift();
+  const life = 0.07 + 0.13 * Math.min(1, k);
+  fx.blooms.push({ x, y, life, max: life, size: 1.2 + 4.5 * k, k });
+}
+
+/** A broken hulk bursts into tumbling plates that drift out, cool and fade. */
+function debris(fx, x, y) {
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    if (fx.chunks.length >= MAX_CHUNKS) fx.chunks.shift();
+    const a = (i / n) * Math.PI * 2 + rand(fx) * 0.6;
+    const s = 3 + rand(fx) * 9;
+    const life = 1.2 + rand(fx) * 1.1;
+    fx.chunks.push({
+      x: x + Math.cos(a) * 0.6,
+      y: y + Math.sin(a) * 0.6,
+      z: 0.2 + rand(fx) * 0.8,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      vz: (rand(fx) * 2 - 1) * 2.5,
+      rx: rand(fx) * 6,
+      ry: rand(fx) * 6,
+      sx: (rand(fx) * 2 - 1) * 9,
+      sy: (rand(fx) * 2 - 1) * 9,
+      life,
+      max: life,
+      size: 0.25 + rand(fx) * 0.45,
+      tint: rand(fx), // 0 = tank paint, 1 = bare metal
+    });
+  }
+}
+
+/** In-place update, no allocations: chunks drift with drag and spin down; blooms just age. */
+const pull = { x: 0, y: 0 };
+function updateChunksAndBlooms(fx, dt, world) {
+  const c = fx.chunks;
+  let j = 0;
+  const drag = 1 - 1.4 * dt;
+  for (let i = 0; i < c.length; i++) {
+    const p = c[i];
+    p.life -= dt;
+    if (p.life <= 0) continue;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    // Loose plates drift toward the gravity well, which helps players read its pull.
+    gravityAccel(world, p.x, p.y, pull);
+    p.vx = p.vx * drag + pull.x * dt;
+    p.vy = p.vy * drag + pull.y * dt;
+    p.vz *= drag;
+    p.rx += p.sx * dt;
+    p.ry += p.sy * dt;
+    c[j++] = p;
+  }
+  c.length = j;
+  const b = fx.blooms;
+  j = 0;
+  for (let i = 0; i < b.length; i++) {
+    b[i].life -= dt;
+    if (b[i].life > 0) b[j++] = b[i];
+  }
+  b.length = j;
 }
