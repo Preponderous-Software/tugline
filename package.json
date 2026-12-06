@@ -7,5 +7,10 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "smoke": "node tools/smoke.cjs"
+  },
+  "license": "MIT",
+  "repository": "github:Preponderous-Software/tugline",
+  "engines": {
+    "node": ">=22"
   }
 }

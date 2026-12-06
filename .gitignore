@@ -3,3 +3,5 @@ shots/
 *.log
 .dev/
 .claude/
+smoke-out/
+dist/

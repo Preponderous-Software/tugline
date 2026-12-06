@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Local dev server with a leased port. Usage: tools/dev.sh start|stop|status
-#   start  leases a port (lane $LANE, default tugline-<folder>), serves this checkout, prints the URL
-#   stop   kills only the PID this script started (checked against its cwd), releases the lease
+# Local dev server. Usage: tools/dev.sh start|stop|status
+#   start  picks a port ($PORT, or a lease from `port-lease` when that tool is installed, else a free one),
+#          serves this checkout and prints the URL
+#   stop   kills only the PID this script started, and releases the lease if there was one
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lane="${LANE:-tugline-$(basename "$root")}"
@@ -12,8 +13,11 @@ case "${1:-status}" in
     if [ -f "$st/pid" ] && kill -0 "$(cat "$st/pid")" 2>/dev/null; then
       echo "http://127.0.0.1:$(cat "$st/port")/"; exit 0
     fi
-    port=$(port-lease "$lane" --count 1 --ttl 8)
-    if ss -ltn | grep -q ":$port "; then echo "port $port is busy" >&2; exit 1; fi
+    if [ -n "${PORT:-}" ]; then port=$PORT
+    elif command -v port-lease >/dev/null; then port=$(port-lease "$lane" --count 1 --ttl 8)
+    else port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    fi
+    if python3 -c 'import socket,sys; s=socket.socket(); sys.exit(s.connect_ex(("127.0.0.1", int(sys.argv[1]))) != 0)' "$port"; then echo "port $port is busy" >&2; exit 1; fi
     (cd "$root" && exec python3 -m http.server "$port" --bind 127.0.0.1 >"$st/server.log" 2>&1) &
     echo $! >"$st/pid"
     echo "$port" >"$st/port"
@@ -23,10 +27,11 @@ case "${1:-status}" in
   stop)
     if [ -f "$st/pid" ]; then
       pid=$(cat "$st/pid")
-      if [ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" = "$root" ]; then kill "$pid"; fi
+      # Only kill our own server: on Linux, check the PID still runs in this checkout.
+      if [ ! -d /proc ] || [ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" = "$root" ]; then kill "$pid" 2>/dev/null || true; fi
       rm -f "$st/pid"
     fi
-    port-release "$lane" >/dev/null 2>&1 || true
+    command -v port-release >/dev/null && port-release "$lane" >/dev/null 2>&1 || true
     ;;
   status)
     if [ -f "$st/pid" ] && kill -0 "$(cat "$st/pid")" 2>/dev/null; then
