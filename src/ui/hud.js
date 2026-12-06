@@ -143,7 +143,7 @@ export function createHud(root) {
         tagLayer.appendChild(el);
         tagEls.set(o.id, el);
       }
-      el.className = 'tag' + (o.foe ? ' foe' : '') + (recentHits.has(o.id) ? ' hit' : '');
+      el.className = 'nametag' + (o.foe ? ' foe' : '') + (recentHits.has(o.id) ? ' hit' : '');
       el.firstChild.textContent = o.name;
       el.lastChild.style.display = o.hp == null ? 'none' : '';
       if (o.hp != null) el.lastChild.firstChild.style.width = `${Math.max(0, Math.min(1, o.hp)) * 100}%`;

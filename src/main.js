@@ -7,6 +7,7 @@ import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
 import { createRunUi } from './ui/run-ui.js';
 import { createHelp } from './ui/help.js';
+import { createCoach } from './ui/coach.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -39,6 +40,7 @@ input.bindReelButton(document.getElementById('reel-out'), -1);
 input.bindGrabButton(document.getElementById('grab-btn')); // GRAB HOOK
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
+const coach = createCoach(app);
 const help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
 
@@ -118,6 +120,7 @@ function frame(now) {
   if (view) {
     view.render(world, fx, dt);
     hud.update(dt, view, input, world);
+    coach.update(dt, world, input.state.mode);
   }
   runUi.update(dt, view); // run mode
   perf.frames++;
