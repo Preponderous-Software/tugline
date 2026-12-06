@@ -238,6 +238,8 @@ async function grabFlow(page, label, shot) {
   {
     const { ctx, page, errors } = await open(browser, BASE, { viewport: { width: 1280, height: 720 } });
     check('desktop: start screen offers a run and the sandbox', (await page.isVisible('#start-run')) && (await page.isVisible('#start-sandbox')));
+    const startText = await page.textContent('.run-start');
+    check('desktop: start screen points newcomers at the sandbox and at help', /New\? Start here/.test(startText) && /Press H/.test(startText), startText.slice(0, 160));
     await snap(page, { path: path.join(OUT, 'desktop-start.png') });
     await enterSandbox(page);
     const s0 = await stats(page);
