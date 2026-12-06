@@ -56,7 +56,7 @@ export function createHud(root) {
     } else if (e.type === 'grab') {
       say(`Grabbed a ${e.label} (${e.m} kg)`, 1.4);
     } else if (e.type === 'release') {
-      say('Head thrown. Hold Reel in or press Grab to call it back.', 2);
+      say(document.body.dataset.mode === 'touch' ? 'Head thrown. Hold Reel in or tap Recall to call it back.' : 'Head thrown. Hold Reel in or press Grab to call it back.', 2);
     } else if (e.type === 'burst') {
       say('Fuel tank burst', 1.2);
     }

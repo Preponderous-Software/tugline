@@ -375,6 +375,8 @@ async function grabFlow(page, label, shot) {
     check('phone: holding Reel in shortens the chain', s2.len < lenBefore - 0.3, `${lenBefore.toFixed(2)} -> ${s2.len.toFixed(2)} m`);
     // Grab button: a third round button, tapped with a real touch.
     check('phone: Grab button is shown next to the reel buttons', await page.isVisible('#grab-btn'));
+    const smallChip = await page.evaluate(() => [...document.querySelectorAll('.corner .chip')].filter((c) => c.offsetParent).map((c) => c.getBoundingClientRect()).some((r) => r.height < 44 || r.width < 44));
+    check('phone: the corner chips are at least 44 px touch targets', !smallChip);
     const gb = await page.locator('#grab-btn').boundingBox();
     const tapGrab = async () => {
       const before = await actions(page);
@@ -392,6 +394,7 @@ async function grabFlow(page, label, shot) {
     for (let i = 0; i < 6 && !(await grabState(page)).free; i++) await tapGrab();
     // Read the state straight away: a drifting head re-latches by itself after a short while.
     const g2 = await grabState(page);
+    const freeLabel = await page.textContent('#grab-btn');
     await snap(page, { path: path.join(OUT, 'phone-grab-free.png') });
     let home = !(await grabState(page)).free;
     if (!home) {
@@ -401,6 +404,7 @@ async function grabFlow(page, label, shot) {
         .then(() => true, () => false);
     }
     check('phone: tapping Grab while the head is out recalls it', g2.free && home, `was free ${g2.free}, back ${home}`);
+    check('phone: the Grab button reads Recall while the head is out', !g2.free || freeLabel === 'Recall', `free ${g2.free}, label ${freeLabel}`);
     await page.tap('#tune-btn');
     await page.waitForTimeout(200);
     await snap(page, { path: path.join(OUT, 'phone-tune.png') });
@@ -524,6 +528,8 @@ async function grabFlow(page, label, shot) {
       await page.waitForTimeout(60);
       await touch('touchEnd', []);
     };
+    const toastOnMenu = await page.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => t.classList.contains('show') && getComputedStyle(t).display !== 'none'));
+    check('phone: no toast shows through the start screen', !toastOnMenu);
     await snap(page, { path: path.join(OUT, 'phone-start.png') });
     const sb = await page.locator('#start-run').boundingBox();
     check('phone run: Start run is a big tap target', sb.height >= 64 && sb.width >= 240, `${sb.width.toFixed(0)}x${sb.height.toFixed(0)}`);
