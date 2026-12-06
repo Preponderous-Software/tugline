@@ -53,6 +53,10 @@ export const DEFAULTS = Object.freeze({
   spinnerOmega: 2.8, // rad/s
   shipHp: 100,
   shipRegen: 10, // hp per second, after a short delay
+
+  // Gravity well (src/sim/gravity.js): pull = wellStrength / (d² + r²) m/s², capped.
+  wellStrength: 80, // 0 switches the well off
+  wellAccelMax: 14, // m/s², the most any well can pull
 });
 
 // Sliders shown in the Tune panel: [key, label, min, max, step].
@@ -69,4 +73,5 @@ export const TUNABLE = [
   ['hitstopMax', 'Hitstop cap (ms)', 0, 250, 5],
   ['restitution', 'Bounciness', 0, 1, 0.05],
   ['spinnerOmega', 'Sparring post spin', 0, 6, 0.1],
+  ['wellStrength', 'Gravity well pull', 0, 250, 5],
 ];

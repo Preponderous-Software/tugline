@@ -33,6 +33,8 @@ The engine is a spring with a force cap. Every input device sets an **offset**, 
 
 **Parry:** if your head and the sparring post's red head collide fast (above 8 m/s closing speed), both bounce off hard, nobody takes damage, and both are stunned for a moment.
 
+**Gravity well:** a dead reactor core sits off to the lower right of the arena. It pulls the tug, the chain and the head toward it, so a swing that passes close bends round it and speeds up. Bank swings off it the way a probe slingshots round a planet. In 3D it shows as a dark core in a swirling accretion disc; in both views, dashed rings mark where the pull reaches 6, 2.5 and 1.2 m/s². The **Gravity well pull** slider sets its strength, and 0 switches it off.
+
 **Tune** (top right) opens live sliders for the physics. Your values are saved in the browser. **Copy values** puts them on the clipboard as JSON, so you can paste back numbers you liked.
 
 **2D / 3D:** 3D is the default. The 2D view is a full fallback that never downloads three.js. The game remembers which one you picked, and it switches to 2D if WebGL won't start.
@@ -61,7 +63,8 @@ The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/gam
   - Every body is a Verlet particle.
   - The chain is a set of max-length position constraints, so it can go slack. The tug, the links and the head all share mass, so the head pulls the tug as hard as the tug pulls the head.
   - The sim runs at a fixed 120 Hz, split into 6 substeps with 2 constraint passes each.
-- `src/fx.js`: sparks, shock rings, screen shake and the head's trail. They all scale with impact energy and keep moving during hitstop.
+- `src/sim/gravity.js`: the gravity well. `gravityAccel(w, x, y)` is a pure function: a softened inverse square, `wellStrength / (d² + r²)`, capped at `wellAccelMax`. `world.js` calls `applyGravity` once per substep in the force phase, on the tug, every link and the head.
+- `src/fx.js`: sparks, shock rings, screen shake, the head's trail, hit blooms and the debris plates from broken hulks (render only, and they drift into the well). They all scale with impact energy and keep moving during hitstop.
 - `src/view/three-view.js` and `src/view/canvas-view.js`: two views of the same flat world. In 3D, the world lies on the y = 0 plane.
 - `src/sim/debris.js`, `src/sim/grab.js`, `src/sim/phys.js`: the salvage, the grab/throw/recall rules and the small helpers they share (including the swept-circle test). `world.js` calls into them at the points marked `GRAB HOOK`.
 - `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `grab` is true on the tick after a press, not while it's held.
@@ -77,13 +80,14 @@ The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/gam
 | Damage | `0.25 · m_head · max(0, v_closing − 6)²`, capped at 60 per hit. A 20 m/s hit with the 0.6 kg head does about 29. |
 | Hitstop | 40 ms + 2 ms per damage point, capped at 120 ms |
 | Knockback | restitution 0.3, plus 0.5 N·s per damage point |
+| Gravity well | `80 / (d² + 1.6²)` m/s², capped at 14. About 3 m/s² at 5 m and 0.8 at 10 m. Thrust gives 30, so the tug can always pull free. |
 
 These are starting points to tune by feel. No published Hammerfight formula exists. The squared-speed-above-a-threshold shape is a design choice.
 
 ## Tests
 
 ```sh
-npm test                    # simulation, grab, enemies and runs
+npm test                    # simulation, grab, gravity, enemies and runs
 tools/check.sh              # unit tests, vendor check and the headless browser playtest, one command
 ```
 
@@ -101,7 +105,6 @@ It saves screenshots to the folder you pass. It doesn't measure frame rate on a 
 Planned, not built yet:
 1. **Feel pass.** Play with the sliders and settle the numbers.
 2. **Grab stunned enemies**, not just salvage (salvage grabbing, throwing and head recall are built).
-3. **A planet's gravity well** in the arena, to bend swings.
-4. **Run balance** from real play. The headless bot (`tools/run-bot.mjs`) never reels in, and it usually dies around wave 3.
+3. **Run balance** from real play. The headless bot (`tools/run-bot.mjs`) never reels in, usually dies around wave 3, and struggles with turret buoys.
 
 Open decisions for the owner: repository and licence (MIT code and CC0 art are the usual defaults), and whether and when it goes on the arcade.

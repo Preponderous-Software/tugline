@@ -270,7 +270,11 @@ async function grabFlow(page, label, shot) {
   {
     const { ctx, page, errors, requested } = await open(browser, BASE + '?view=2d', { viewport: { width: 1280, height: 720 } });
     await enterSandbox(page);
-    await circleMouse(page, 8);
+    // Circle until a hit lands, budgeted in game time (the sim runs slower than real time under load).
+    const t0 = await page.evaluate(() => window.__tugline.world.t);
+    const wall = Date.now() + 180000;
+    do await circleMouse(page, 4);
+    while ((await stats(page)).hits === 0 && (await page.evaluate(() => window.__tugline.world.t)) - t0 < 30 && Date.now() < wall);
     const s = await stats(page);
     check('2D: plays and lands hits', s.view === '2d' && s.hits > 0, `hits ${s.hits}`);
     check('2D: three.js is not downloaded', !requested.some((u) => u.includes('three.module')));
@@ -475,7 +479,10 @@ async function grabFlow(page, label, shot) {
     const vw = page.viewportSize();
     const ax = vw.width / 2;
     const ay = vw.height / 2;
-    for (let round = 0; round < 16 && (await runState(page)).phase === 'fight'; round++) {
+    const pt0 = await page.evaluate(() => window.__tugline.world.t);
+    const pwall = Date.now() + 300000;
+    // Game-time budget (90 s of sim) rather than a round count: under load the sim runs slow.
+    while ((await runState(page)).phase === 'fight' && (await page.evaluate(() => window.__tugline.world.t)) - pt0 < 90 && Date.now() < pwall) {
       await touch('touchStart', [[ax, ay]]);
       // Drag so the tug circles the nearest enemy.
       for (let i = 0; i < 150; i++) {

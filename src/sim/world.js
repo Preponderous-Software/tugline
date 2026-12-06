@@ -5,6 +5,7 @@ import { DEFAULTS } from './params.js';
 import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
 // Grab/throw/recall and free debris live in grab.js + debris.js; the hooks below are marked GRAB HOOK.
 import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree } from './grab.js';
+import { createWells, applyGravity } from './gravity.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -62,6 +63,7 @@ export function createWorld(overrides = {}) {
   initGrab(w); // GRAB HOOK: w.debris and w.grab
   // Run-mode hook: plugins ({ tick(w, dt), substep(w, h) }) added by src/game/run.js. Empty in the sandbox.
   w.plugins = [];
+  w.wells = createWells(); // gravity wells, see gravity.js
   return w;
 }
 
@@ -245,6 +247,8 @@ export function step(w, input, dt = 1 / w.p.hz) {
     quadDrag(ship, h, p.shipDragQ, p.shipSoftSpeed);
     quadDrag(head, h, p.headDragQ, 0);
     grabForces(w, h); // GRAB HOOK: winch a free head home
+    // Gravity wells pull the tug, every chain link and the head (src/sim/gravity.js).
+    applyGravity(w, w.nodes);
 
     for (const d of w.dummies) {
       if (d.dead) continue;
