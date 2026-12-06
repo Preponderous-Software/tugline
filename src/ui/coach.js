@@ -4,6 +4,9 @@
 // In a run it shows the wave and how many enemies are left.
 
 const KEY = 'tugline.coach.v1';
+// The autopilot demo (demo.html) shares the player's browser profile on the desktop; it must not
+// tick off the player's coach steps, so progress there lives only for the page.
+const PERSIST = !/demo\.html$/.test(location.pathname);
 
 const STEPS = [
   {
@@ -34,6 +37,7 @@ function headSpeed(w) {
 }
 
 function load() {
+  if (!PERSIST) return new Set();
   try {
     return new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
   } catch {
@@ -79,7 +83,7 @@ export function createCoach(root) {
       done.add(step.id);
       held = 0;
       try {
-        localStorage.setItem(KEY, JSON.stringify([...done]));
+        if (PERSIST) localStorage.setItem(KEY, JSON.stringify([...done]));
       } catch {
         /* not saved */
       }
