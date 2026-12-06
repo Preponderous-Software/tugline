@@ -1,0 +1,41 @@
+# Deploys the game to the arcade, https://tugline.play.danielstephenson.dev, on every push to main after "CI" passes
+# once the repository variable ARCADE_ENABLED is true. Added by arcade-deploy's
+# onboard/onboard-game; the version is <package version>+g<commit>.
+name: Arcade
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arcade-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to the arcade
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && vars.ARCADE_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Build
+        run: mkdir -p dist && cp -r index.html styles.css src vendor dist/
+
+      - name: Write the deploy version
+        run: echo "$(node -p "require('./package.json').version")+g$(git rev-parse --short=7 HEAD)" > "$RUNNER_TEMP/arcade-version.txt"
+
+      - uses: Stephenson-Software/arcade-deploy@v1
+        with:
+          slug: tugline
+          token: ${{ secrets.ARCADE_TOKEN }}
+          site-dir: dist
+          version-file: ${{ runner.temp }}/arcade-version.txt
