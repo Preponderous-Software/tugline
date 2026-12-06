@@ -1,0 +1,59 @@
+:root {
+  --bg: #05060a;
+  --ink: #ece6dc;
+  --dim: #9a948a;
+  --orange: #ffa040;
+  --cool: #7fd8ff;
+  --panel: rgba(18, 16, 14, 0.92);
+  --line: rgba(255, 160, 64, 0.25);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#app { position: fixed; inset: 0; }
+#stage { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+.view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.boot { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; letter-spacing: 0.3em; color: var(--orange); text-transform: uppercase; }
+
+.corner { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; z-index: 5; }
+.chip { font: 600 14px/1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 18, 16, 0.7); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; min-height: 40px; cursor: pointer; }
+.chip:hover, .chip[aria-expanded='true'] { border-color: var(--orange); color: var(--orange); }
+.chip:focus-visible, .reel-btn:focus-visible, .tune button:focus-visible, .tune input:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+
+/* Reel buttons only on touch. */
+.reel { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: none; gap: 12px; z-index: 5; }
+body[data-mode='touch'] .reel { display: flex; }
+.reel-btn { width: 76px; height: 76px; border-radius: 50%; font: 600 13px/1.1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 18, 16, 0.6); border: 2px solid var(--line); touch-action: none; }
+.reel-btn.held { background: rgba(255, 160, 64, 0.35); border-color: var(--orange); }
+
+.hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.num { position: absolute; left: 0; top: 0; font: 800 18px/1 system-ui, sans-serif; color: #ffe2b8; text-shadow: 0 0 6px rgba(255, 140, 40, 0.9), 0 2px 0 #000; will-change: transform, opacity; }
+.num.big { color: #fff; font-size: 22px; }
+
+.toast { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translate(-50%, -12px); max-width: min(560px, calc(100vw - 180px)); padding: 10px 16px; border-radius: 12px; background: rgba(20, 18, 16, 0.8); border: 1px solid var(--line); font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 4; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 560px) { .toast { top: auto; bottom: 112px; max-width: calc(100vw - 32px); } }
+
+.drag { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 2; }
+.drag line { stroke: rgba(127, 216, 255, 0.5); stroke-width: 3; stroke-dasharray: 6 6; }
+.drag .anchor { fill: none; stroke: rgba(127, 216, 255, 0.7); stroke-width: 2; }
+.drag .finger { fill: rgba(127, 216, 255, 0.12); stroke: rgba(127, 216, 255, 0.6); stroke-width: 2; }
+
+.tune { position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 100vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 6; display: flex; flex-direction: column; padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); }
+.tune[hidden] { display: none; }
+.tune header { display: flex; align-items: center; justify-content: space-between; }
+.tune h2 { margin: 0; font-size: 18px; color: var(--orange); letter-spacing: 0.05em; }
+.tune .close { background: none; border: 0; color: var(--ink); font-size: 20px; min-width: 44px; min-height: 44px; cursor: pointer; }
+.tune .rows { overflow-y: auto; flex: 1; padding: 4px 0 12px; }
+.tune label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; font-size: 14px; color: var(--dim); }
+.tune output { color: var(--ink); font-variant-numeric: tabular-nums; }
+.tune input { grid-column: 1 / -1; width: 100%; accent-color: var(--orange); height: 28px; }
+.tune footer { display: flex; gap: 8px; }
+.tune footer button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 160, 64, 0.08); color: var(--ink); font: 600 14px system-ui, sans-serif; cursor: pointer; }
+@media (max-width: 560px) {
+  .tune { top: auto; left: 0; width: 100%; height: 62vh; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+}

@@ -1,0 +1,166 @@
+// Mouse, touch and gamepad all produce the same thing: a steering offset from the ship.
+//  - Mouse: the cursor's point on the arena floor, relative to the ship (aim where you want to be).
+//  - Touch: drag from wherever the finger lands; the drag vector is the offset. Lift = brake.
+//  - Gamepad: left stick deflection is the offset. RT reels in, LT reels out.
+// Reel: hold left mouse / Reel in button / RT to pull in; right mouse / Reel out / LT to let out.
+
+const TOUCH_PX_PER_M = 25; // ~110 px of drag ≈ 4.4 m offset ≈ 14 m/s cruise
+
+export function createInput(target, { screenToWorld, onFirstInput, onModeChange }) {
+  const st = {
+    mode: 'mouse', // mouse | touch | pad
+    cursor: null, // {sx, sy} last mouse position in CSS pixels
+    drag: null, // {id, ax, ay, x, y} active touch drag
+    reelIn: false,
+    reelOut: false,
+    wheel: 0,
+    pad: null,
+    started: false,
+  };
+
+  const setMode = (m) => {
+    if (st.mode !== m) {
+      st.mode = m;
+      onModeChange?.(m);
+    }
+  };
+  const first = () => {
+    if (!st.started) {
+      st.started = true;
+      onFirstInput?.();
+    }
+  };
+
+  target.addEventListener('pointerdown', (e) => {
+    first();
+    if (e.pointerType === 'touch') {
+      setMode('touch');
+      if (!st.drag) st.drag = { id: e.pointerId, ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY };
+      e.preventDefault();
+      return;
+    }
+    setMode('mouse');
+    st.cursor = { sx: e.clientX, sy: e.clientY };
+    if (e.button === 0) st.reelIn = true;
+    if (e.button === 2) st.reelOut = true;
+  });
+  target.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      if (st.drag && st.drag.id === e.pointerId) {
+        st.drag.x = e.clientX;
+        st.drag.y = e.clientY;
+      }
+      return;
+    }
+    if (st.mode !== 'mouse' && st.mode !== 'pad') return;
+    if (st.mode === 'pad' && st.cursor && Math.hypot(e.clientX - st.cursor.sx, e.clientY - st.cursor.sy) < 8) return;
+    setMode('mouse');
+    st.cursor = { sx: e.clientX, sy: e.clientY };
+  });
+  const up = (e) => {
+    if (e.pointerType === 'touch') {
+      if (st.drag && st.drag.id === e.pointerId) st.drag = null;
+      return;
+    }
+    if (e.button === 0) st.reelIn = false;
+    if (e.button === 2) st.reelOut = false;
+  };
+  // Listen on window so a release outside the play area still lets go.
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  target.addEventListener('contextmenu', (e) => e.preventDefault());
+  target.addEventListener(
+    'wheel',
+    (e) => {
+      first();
+      st.wheel = Math.max(-1, Math.min(1, st.wheel + Math.sign(e.deltaY) * 0.5));
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+  window.addEventListener('blur', () => {
+    st.reelIn = st.reelOut = false;
+    st.drag = null;
+  });
+
+  /** Hold-to-reel buttons for touch. */
+  function bindReelButton(el, dir) {
+    const on = (e) => {
+      first();
+      if (dir > 0) st.reelIn = true;
+      else st.reelOut = true;
+      el.classList.add('held');
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const off = (e) => {
+      if (dir > 0) st.reelIn = false;
+      else st.reelOut = false;
+      el.classList.remove('held');
+      e?.stopPropagation();
+    };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  }
+
+  function pollPad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      let x = p.axes[0] || 0;
+      let y = p.axes[1] || 0;
+      const m = Math.hypot(x, y);
+      const dead = 0.15;
+      const rt = p.buttons[7]?.value || 0;
+      const lt = p.buttons[6]?.value || 0;
+      if (m < dead && rt < 0.1 && lt < 0.1) {
+        st.pad = st.mode === 'pad' ? { x: 0, y: 0, rt, lt } : null;
+        return;
+      }
+      first();
+      setMode('pad');
+      const k = m < dead ? 0 : ((m - dead) / (1 - dead)) ** 1.4 / m;
+      st.pad = { x: x * k, y: y * k, rt, lt };
+      return;
+    }
+    st.pad = null;
+  }
+
+  /**
+   * Read the steering offset for this tick. ship = {x, y} in world metres.
+   * Returns { ox, oy, reel } where reel > 0 pulls in.
+   */
+  function read(ship, offsetMax) {
+    pollPad();
+    let ox = 0;
+    let oy = 0;
+    let reel = (st.reelIn ? 1 : 0) - (st.reelOut ? 1 : 0);
+    if (st.mode === 'pad' && st.pad) {
+      ox = st.pad.x * offsetMax;
+      oy = st.pad.y * offsetMax;
+      reel += st.pad.rt - st.pad.lt;
+    } else if (st.mode === 'touch') {
+      if (st.drag) {
+        // Screen-space drag mapped onto the floor: right is +x, down is +y in the world.
+        ox = (st.drag.x - st.drag.ax) / TOUCH_PX_PER_M;
+        oy = (st.drag.y - st.drag.ay) / TOUCH_PX_PER_M;
+      }
+    } else if (st.cursor) {
+      const p = screenToWorld(st.cursor.sx, st.cursor.sy);
+      if (p) {
+        ox = p.x - ship.x;
+        oy = p.y - ship.y;
+      }
+    }
+    if (st.wheel !== 0) {
+      reel += -st.wheel * 2; // scroll down lets out, scroll up pulls in
+      st.wheel *= 0.85;
+      if (Math.abs(st.wheel) < 0.02) st.wheel = 0;
+    }
+    return { ox, oy, reel: Math.max(-1, Math.min(1, reel)) };
+  }
+
+  return { read, bindReelButton, state: st };
+}

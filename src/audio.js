@@ -1,0 +1,73 @@
+// Synthesised impact sounds. Pitch and weight follow impact energy. Starts on the first input.
+let ctx = null;
+let master = null;
+
+export function unlockAudio() {
+  if (ctx) {
+    if (ctx.state === 'suspended') ctx.resume();
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = 0.5;
+  master.connect(ctx.destination);
+}
+
+function noiseBurst(dur, gain, freq) {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.value = gain;
+  src.connect(f).connect(g).connect(master);
+  src.start();
+}
+
+function tone(type, f0, f1, dur, gain, delay = 0) {
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+export function playEvent(e) {
+  if (!ctx || ctx.state !== 'running') return;
+  switch (e.type) {
+    case 'hit': {
+      const k = Math.min(1, e.dmg / 40);
+      tone('sine', 150 - 70 * k, 38, 0.18 + 0.25 * k, 0.5 + 0.5 * k);
+      noiseBurst(0.08 + 0.15 * k, 0.25 + 0.4 * k, 1200 + 3000 * k);
+      break;
+    }
+    case 'break':
+      tone('sawtooth', 90, 30, 0.6, 0.35);
+      noiseBurst(0.5, 0.6, 2500);
+      break;
+    case 'parry':
+      tone('triangle', 1320, 1250, 0.35, 0.25);
+      tone('triangle', 1760, 1700, 0.3, 0.18, 0.01);
+      break;
+    case 'hurt':
+      tone('square', 220, 70, 0.25, 0.2);
+      noiseBurst(0.15, 0.3, 900);
+      break;
+    case 'clank':
+      tone('triangle', 600 + e.vn * 20, 400, 0.08, 0.08);
+      break;
+  }
+}

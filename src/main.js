@@ -1,0 +1,130 @@
+import { createWorld, step, applyParam } from './sim/world.js';
+import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
+import { unlockAudio, playEvent } from './audio.js';
+import { createInput } from './input.js';
+import { createHud } from './ui/hud.js';
+import { createTunePanel, loadTune } from './ui/tune.js';
+import { createCanvasView } from './view/canvas-view.js';
+
+const VIEW_KEY = 'tugline.view';
+const stage = document.getElementById('stage');
+const app = document.getElementById('app');
+const viewBtn = document.getElementById('view-btn');
+const tuneBtn = document.getElementById('tune-btn');
+
+const world = createWorld();
+for (const [k, v] of Object.entries(loadTune())) applyParam(world, k, v);
+const fx = createFx();
+const hud = createHud(app);
+let view = null;
+
+const input = createInput(stage, {
+  screenToWorld: (sx, sy) => view?.screenToWorld(sx, sy) ?? null,
+  onFirstInput: unlockAudio,
+  onModeChange: (m) => {
+    document.body.dataset.mode = m;
+    if (m === 'pad') hud.say('Left stick flies. Hold RT to reel in, LT to let out.', 4);
+    if (m === 'touch') hud.say('Drag anywhere to fly. Hold the reel buttons to pull in or let out.', 4);
+  },
+});
+input.bindReelButton(document.getElementById('reel-in'), 1);
+input.bindReelButton(document.getElementById('reel-out'), -1);
+if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
+
+createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
+
+function savedView() {
+  const q = new URLSearchParams(location.search).get('view');
+  if (q === '2d' || q === '3d') return q;
+  try {
+    return localStorage.getItem(VIEW_KEY) === '2d' ? '2d' : '3d';
+  } catch {
+    return '3d';
+  }
+}
+
+async function setView(kind, remember) {
+  view?.dispose();
+  view = null;
+  if (kind === '3d') {
+    try {
+      const { createThreeView } = await import('./view/three-view.js');
+      view = createThreeView(stage);
+    } catch (err) {
+      console.warn('3D view failed, using 2D:', err);
+      hud.say('3D could not start on this device, so the game is showing 2D.', 5);
+      kind = '2d';
+    }
+  }
+  if (!view) view = createCanvasView(stage);
+  document.body.dataset.view = kind;
+  viewBtn.textContent = kind === '3d' ? '2D' : '3D';
+  viewBtn.setAttribute('aria-label', kind === '3d' ? 'Switch to 2D view' : 'Switch to 3D view');
+  if (remember) {
+    try {
+      localStorage.setItem(VIEW_KEY, kind);
+    } catch {
+      /* not saved */
+    }
+  }
+}
+viewBtn.addEventListener('click', () => setView(view?.name === '3d' ? '2d' : '3d', true));
+window.addEventListener('resize', () => view?.resize());
+
+// Fixed-step loop: the simulation runs at world.p.hz no matter the frame rate.
+let acc = 0;
+let last = performance.now();
+const perf = { frames: 0, time: 0 };
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  acc += dt;
+  const tick = 1 / world.p.hz;
+  let n = 0;
+  while (acc >= tick && n < 8) {
+    step(world, input.read(world.ship, world.p.offsetMax), tick);
+    acc -= tick;
+    n++;
+  }
+  if (n === 8) acc = 0;
+  for (const e of world.events) {
+    fxEvent(fx, e);
+    hud.onEvent(e);
+    playEvent(e);
+  }
+  world.events.length = 0;
+  fxUpdate(fx, world, dt);
+  if (view) {
+    view.render(world, fx, dt);
+    hud.update(dt, view, input);
+  }
+  perf.frames++;
+  perf.time += dt;
+  if (!document.body.dataset.ready && view) document.body.dataset.ready = '1';
+  requestAnimationFrame(frame);
+}
+
+// A read-only handle for the headless playtests in tools/.
+window.__tugline = {
+  get world() {
+    return world;
+  },
+  get view() {
+    return view?.name;
+  },
+  get mode() {
+    return input.state.mode;
+  },
+  worldToScreen: (x, y) => view.worldToScreen(x, y),
+  fps: () => (perf.time > 0 ? perf.frames / perf.time : 0),
+};
+
+await setView(savedView(), false);
+document.getElementById('boot')?.remove();
+hud.say(
+  document.body.dataset.mode === 'touch'
+    ? 'Drag anywhere to fly. Hold the reel buttons to pull in or let out.'
+    : 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out.',
+  6,
+);
+requestAnimationFrame(frame);

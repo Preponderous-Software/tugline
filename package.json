@@ -1,0 +1,11 @@
+{
+  "name": "tugline",
+  "version": "0.1.0",
+  "description": "A salvage-tug physics toy: fly a tug, swing a heavy head on a chain, hit with momentum.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "smoke": "node tools/smoke.cjs"
+  }
+}
