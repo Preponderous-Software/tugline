@@ -17,6 +17,8 @@ function tick(now) {
     last = now;
   }
   if (g && g.view) {
+    // The demo plays the sandbox: skip the start screen the same way a player would.
+    if (document.body.dataset.game === 'menu') document.getElementById('start-sandbox')?.click();
     t += 1 / 60;
     const a = t * 2.2;
     const r = 9 + 3 * Math.sin(t * 0.37);
