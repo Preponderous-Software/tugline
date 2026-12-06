@@ -15,6 +15,18 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
 };
 
+/**
+ * Screenshots are records, not assertions: on a heavily loaded machine a software-GL capture
+ * can stall, so a slow one prints a warning instead of aborting every check after it.
+ */
+async function snap(page, opts) {
+  try {
+    await page.screenshot({ timeout: 60000, ...opts });
+  } catch (e) {
+    console.log(`WARN  screenshot skipped (${path.basename(opts.path)}): ${String(e.message).split('\n')[0]}`);
+  }
+}
+
 async function open(browser, url, ctxOpts) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
@@ -31,12 +43,73 @@ async function open(browser, url, ctxOpts) {
 
 const stats = (page) => page.evaluate(() => ({ ...window.__tugline.world.stats, len: window.__tugline.world.len, ship: { x: window.__tugline.world.ship.x, y: window.__tugline.world.ship.y }, mode: window.__tugline.mode, view: window.__tugline.view, fps: window.__tugline.fps() }));
 
-/** Circle the mouse around the arena centre, the usual wind-up. */
-async function circleMouse(page, seconds, radius = 9) {
+/** Leave the start screen for the sandbox with a real click or tap. */
+async function enterSandbox(page, tap = false) {
+  await page.waitForSelector('#start-sandbox', { state: 'visible' });
+  if (tap) await page.tap('#start-sandbox');
+  else await page.click('#start-sandbox');
+  await page.waitForFunction(() => document.body.dataset.game === 'sandbox');
+}
+
+const runState = (page) =>
+  page.evaluate(() => {
+    const w = window.__tugline.world;
+    const r = w.run;
+    return r ? { wave: r.wave, phase: r.phase, picks: [...r.picks], result: r.result, score: r.phase === 'over' ? r.score : w.score, hp: w.ship.hp, enemies: (w.enemies || []).length, game: document.body.dataset.game } : { game: document.body.dataset.game };
+  });
+
+/**
+ * Finger offset (px from where it landed, 25 px per metre) that flies the tug in a circle around
+ * the nearest target: a live enemy in a run, otherwise a standing hulk. This is how a player swings.
+ */
+const touchCircleOffset = (page, a) =>
+  page.evaluate((a) => {
+    const w = window.__tugline.world;
+    const live = [...(w.enemies || []), ...w.dummies].filter((e) => !e.dead);
+    const d = (e) => Math.hypot(e.x - w.ship.x, e.y - w.ship.y);
+    const e = live.sort((x, y) => d(x) - d(y))[0] || { x: 0, y: 0 };
+    let ox = e.x * 0.9 + Math.cos(a) * 6 - w.ship.x;
+    let oy = e.y * 0.9 + Math.sin(a) * 6 - w.ship.y;
+    const m = Math.hypot(ox, oy);
+    if (m > 8) {
+      ox = (ox / m) * 8;
+      oy = (oy / m) * 8;
+    }
+    return { x: ox * 25, y: oy * 25 };
+  }, a);
+
+/** Wait for cards to be armed, then return the centre of card i. */
+async function cardCentre(page, i) {
+  await page.waitForSelector('.run-cards.armed .card', { state: 'visible', timeout: 30000 });
+  await page.waitForTimeout(250); // let the arm-in transition settle
+  const box = await page.locator('.run-cards .card').nth(i).boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Circle the mouse, the usual wind-up: around the arena centre, or (follow = true, run mode)
+ * around the nearest enemy, the way a player swings at a target.
+ */
+async function circleMouse(page, seconds, radius = 9, follow = false) {
   const steps = Math.round(seconds * 30);
   for (let i = 0; i < steps; i++) {
     const a = (i / 30) * 2.4;
-    const p = await page.evaluate(([x, y]) => window.__tugline.worldToScreen(x, y), [Math.cos(a) * radius, Math.sin(a) * radius]);
+    const p = await page.evaluate(
+      ([a, r, follow]) => {
+        const w = window.__tugline.world;
+        let cx = 0;
+        let cy = 0;
+        const live = follow ? (w.enemies || []).filter((e) => !e.dead) : [];
+        if (live.length) {
+          const d = (e) => Math.hypot(e.x - w.ship.x, e.y - w.ship.y);
+          const e = live.sort((x, y) => d(x) - d(y))[0];
+          cx = e.x * 0.9;
+          cy = e.y * 0.9;
+        }
+        return window.__tugline.worldToScreen(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      },
+      [a, follow ? 6 : radius, follow],
+    );
     await page.mouse.move(p.sx, p.sy);
     await page.waitForTimeout(33);
   }
@@ -99,7 +172,7 @@ async function grabFlow(page, label, shot) {
   const g1 = await grabState(page);
   check(`${label}: Space grabs debris in reach and its mass joins the head`, reached && g1.held !== null && g1.headMass > 0.9, `reached ${reached}, held ${g1.heldKind}, head mass ${g1.headMass.toFixed(2)} kg`);
   await circleMouse(page, 2.5, 7);
-  await page.screenshot({ path: path.join(OUT, `${shot}-held.png`) });
+  await snap(page, { path: path.join(OUT, `${shot}-held.png`) });
   const throwsBefore = (await grabState(page)).throws;
   await page.keyboard.press('Space');
   await page.waitForFunction((n) => window.__tugline.world.stats.throws > n, throwsBefore, { timeout: 3000 }).catch(() => {});
@@ -128,7 +201,7 @@ async function grabFlow(page, label, shot) {
   }
   check(`${label}: middle click throws the head off the chain`, g3.free && g3.releases > g2.releases, `free ${g3.free}`);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: path.join(OUT, `${shot}-free.png`) });
+  await snap(page, { path: path.join(OUT, `${shot}-free.png`) });
   // Wait on the latch counter (sim time can run slower than real time on a loaded machine).
   const latchesBefore = (await grabState(page)).latches;
   await page.mouse.down({ button: 'left' });
@@ -146,12 +219,15 @@ async function grabFlow(page, label, shot) {
   // 1. Desktop, 3D by default, mouse.
   {
     const { ctx, page, errors } = await open(browser, BASE, { viewport: { width: 1280, height: 720 } });
+    check('desktop: start screen offers a run and the sandbox', (await page.isVisible('#start-run')) && (await page.isVisible('#start-sandbox')));
+    await snap(page, { path: path.join(OUT, 'desktop-start.png') });
+    await enterSandbox(page);
     const s0 = await stats(page);
     check('desktop: 3D is the default view', s0.view === '3d', s0.view);
     await circleMouse(page, 10);
     const s1 = await stats(page);
     check('desktop: circling the mouse lands hits', s1.hits > 0, `hits ${s1.hits}, best ${s1.best.toFixed(1)}, total ${s1.total.toFixed(0)}`);
-    await page.screenshot({ path: path.join(OUT, 'desktop-3d.png') });
+    await snap(page, { path: path.join(OUT, 'desktop-3d.png') });
     const lenBefore = s1.len;
     await page.mouse.down({ button: 'left' });
     await page.waitForTimeout(800);
@@ -173,7 +249,7 @@ async function grabFlow(page, label, shot) {
     });
     const hm = await page.evaluate(() => window.__tugline.world.head.m);
     check('desktop: Tune panel opens and a slider changes the physics', visible && hm === 1.2, `head mass ${hm}`);
-    await page.screenshot({ path: path.join(OUT, 'desktop-tune.png') });
+    await snap(page, { path: path.join(OUT, 'desktop-tune.png') });
     await page.click('.tune .reset');
     await page.click('.tune .close');
 
@@ -193,11 +269,12 @@ async function grabFlow(page, label, shot) {
   // 2. 2D view never downloads three.js.
   {
     const { ctx, page, errors, requested } = await open(browser, BASE + '?view=2d', { viewport: { width: 1280, height: 720 } });
+    await enterSandbox(page);
     await circleMouse(page, 8);
     const s = await stats(page);
     check('2D: plays and lands hits', s.view === '2d' && s.hits > 0, `hits ${s.hits}`);
     check('2D: three.js is not downloaded', !requested.some((u) => u.includes('three.module')));
-    await page.screenshot({ path: path.join(OUT, 'desktop-2d.png') });
+    await snap(page, { path: path.join(OUT, 'desktop-2d.png') });
     await grabFlow(page, '2D grab', 'desktop-2d-grab');
     check('2D: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
@@ -211,6 +288,7 @@ async function grabFlow(page, label, shot) {
     const vw = page.viewportSize();
     const ax = vw.width / 2;
     const ay = vw.height / 2;
+    await enterSandbox(page, true);
     const s0 = await stats(page);
     check('phone: reel buttons are shown', await page.isVisible('#reel-in'));
     // Drag in a slow circle around where the finger landed.
@@ -220,9 +298,17 @@ async function grabFlow(page, label, shot) {
       await touch('touchMove', [[ax + Math.cos(a) * 110, ay + Math.sin(a) * 110]]);
       await page.waitForTimeout(33);
     }
+    // Then swing around the nearest hulk until a hit lands (a free circle can miss them all on a slow machine).
+    for (let i = 0; i < 450 && (await stats(page)).hits === 0; i += 15) {
+      for (let j = i; j < i + 15; j++) {
+        const o = await touchCircleOffset(page, j * 0.08);
+        await touch('touchMove', [[ax + o.x, ay + o.y]]);
+        await page.waitForTimeout(33);
+      }
+    }
     const s1 = await stats(page);
     check('phone: dragging switches to touch steering and flies the ship', s1.mode === 'touch' && Math.hypot(s1.ship.x - s0.ship.x, s1.ship.y - s0.ship.y) > 2, `mode ${s1.mode}, moved to ${s1.ship.x.toFixed(1)},${s1.ship.y.toFixed(1)}`);
-    await page.screenshot({ path: path.join(OUT, 'phone-drag.png') });
+    await snap(page, { path: path.join(OUT, 'phone-drag.png') });
     await touch('touchEnd', []);
     check('phone: swinging by touch lands hits', s1.hits > 0, `hits ${s1.hits}`);
     const box = await page.locator('#reel-in').boundingBox();
@@ -251,7 +337,7 @@ async function grabFlow(page, label, shot) {
     for (let i = 0; i < 6 && !(await grabState(page)).free; i++) await tapGrab();
     // Read the state straight away: a drifting head re-latches by itself after a short while.
     const g2 = await grabState(page);
-    await page.screenshot({ path: path.join(OUT, 'phone-grab-free.png') });
+    await snap(page, { path: path.join(OUT, 'phone-grab-free.png') });
     let home = !(await grabState(page)).free;
     if (!home) {
       await tapGrab(); // tapping again while the head is out calls it home
@@ -262,10 +348,156 @@ async function grabFlow(page, label, shot) {
     check('phone: tapping Grab while the head is out recalls it', g2.free && home, `was free ${g2.free}, back ${home}`);
     await page.tap('#tune-btn');
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(OUT, 'phone-tune.png') });
+    await snap(page, { path: path.join(OUT, 'phone-tune.png') });
     check('phone: Tune opens as a bottom sheet', await page.isVisible('.tune'));
     check('phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     console.log(`phone fps (swiftshader, software GL): ${s1.fps.toFixed(0)}`);
+    await ctx.close();
+  }
+
+  // 4. A run on desktop (3D): real clicks and mouse circles. ?quick=1 makes each wave one weak enemy.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=smoke', { viewport: { width: 1280, height: 720 } });
+    await page.click('#start-run');
+    await page.waitForTimeout(600);
+    let r = await runState(page);
+    check('run: Start run begins wave 1 with the menu gone', r.wave === 1 && r.phase === 'fight' && r.game === 'run' && !(await page.isVisible('.run-start')), JSON.stringify(r));
+    check('run: the wave banner shows', await page.isVisible('.run-banner.show'));
+    await snap(page, { path: path.join(OUT, 'run-banner.png') });
+    let shot = false;
+    for (let i = 0; i < 12 && (await runState(page)).phase === 'fight'; i++) {
+      await circleMouse(page, 4, 9, true);
+      if (!shot && (await runState(page)).enemies > 0) {
+        await snap(page, { path: path.join(OUT, 'run-fight-3d.png') });
+        shot = true;
+      }
+    }
+    r = await runState(page);
+    check('run: circling the mouse clears wave 1', r.phase === 'pick', `${r.phase}, score ${r.score}, hp ${r.hp?.toFixed(0)}`);
+    const c = await cardCentre(page, 1);
+    check('run: three upgrade cards are offered', (await page.locator('.run-cards .card').count()) === 3);
+    await snap(page, { path: path.join(OUT, 'run-cards-desktop.png') });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(300);
+    r = await runState(page);
+    check('run: clicking a card takes the upgrade and starts wave 2', r.wave === 2 && r.picks.length === 1 && !(await page.isVisible('.run-cards')), JSON.stringify(r));
+    // Wave 2 by mouse, then pick with the keyboard.
+    // Budget in game time, not wall time: under load the sim runs slower than real time.
+    const simT = () => page.evaluate(() => window.__tugline.world.t);
+    const t0 = await simT();
+    const wall = Date.now() + 180000;
+    while ((await runState(page)).phase === 'fight' && (await simT()) - t0 < 60 && Date.now() < wall) await circleMouse(page, 4, 9, true);
+    if ((await runState(page)).phase === 'fight') {
+      // Fighting is asserted on wave 1; this step only needs wave 2 over to test the keyboard pick.
+      // The scripted circling can't reliably reach turret buoys, so finish off what's left.
+      const left = await page.evaluate(() => {
+        const w = window.__tugline.world;
+        const kinds = w.enemies.filter((e) => !e.dead).map((e) => e.kind);
+        for (const e of w.enemies) e.dead = true;
+        return kinds;
+      });
+      console.log(`NOTE  wave 2: finished off ${left.join(', ')} left after the scripted fight`);
+      await page.waitForFunction(() => window.__tugline.world.run?.phase !== 'fight', null, { timeout: 15000 }).catch(() => {});
+    }
+    r = await runState(page);
+    if (r.phase === 'pick') {
+      await cardCentre(page, 0);
+      await page.keyboard.press('3');
+      await page.waitForTimeout(300);
+      r = await runState(page);
+      check('run: key 3 picks the third card', r.wave === 3 && r.picks.length === 2, JSON.stringify(r));
+    } else check('run: wave 2 cleared for the keyboard pick', false, JSON.stringify(r));
+    // Show every enemy type in 3D for the screenshot (test-only spawn through the module).
+    await page.evaluate(async () => {
+      const { spawnEnemy } = await import('./src/sim/enemies.js');
+      const w = window.__tugline.world;
+      const s = w.ship;
+      for (const [t, dx, dy] of [['skiff', 6, -4], ['rival', -7, 3], ['turret', 7, 5], ['mine', -4, -6], ['boss', 0, 9]]) spawnEnemy(w, t, s.x + dx, s.y + dy);
+    });
+    await circleMouse(page, 1.5);
+    await snap(page, { path: path.join(OUT, 'run-enemies-3d.png') });
+    await page.click('#menu-btn');
+    await page.waitForSelector('.run-over:not([hidden])', { timeout: 15000 }).catch(() => {});
+    r = await runState(page);
+    const overText = (await page.isVisible('.run-over')) ? await page.textContent('.run-over') : '';
+    check('run: End run shows the game-over screen with score and best', r.phase === 'over' && /Tug lost/.test(overText) && /(New best|Best)/.test(overText), overText.slice(0, 80));
+    await snap(page, { path: path.join(OUT, 'run-over-desktop.png') });
+    const best = await page.evaluate(() => JSON.parse(localStorage.getItem('tugline.best.quick.v1') || '[]'));
+    check('run: the score is saved to the local best table', best.length === 1 && best[0].score === r.score, JSON.stringify(best));
+    await page.click('#over-sandbox');
+    await page.waitForTimeout(300);
+    const sb = await page.evaluate(() => ({ dummies: window.__tugline.world.dummies.length, run: !!window.__tugline.world.run, regen: window.__tugline.world.p.shipRegen, game: document.body.dataset.game }));
+    check('run: Sandbox after a run restores the practice arena', sb.dummies === 5 && !sb.run && sb.regen > 0 && sb.game === 'sandbox', JSON.stringify(sb));
+    const h0 = (await stats(page)).hits;
+    await circleMouse(page, 8);
+    const h1 = (await stats(page)).hits;
+    check('run: the sandbox still lands hits afterwards', h1 > h0, `hits ${h0} -> ${h1}`);
+    check('run: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 5. A run in the 2D view: enemies are drawn, three.js still never loads.
+  {
+    const { ctx, page, errors, requested } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke2d', { viewport: { width: 1280, height: 720 } });
+    await page.keyboard.press('1');
+    await page.waitForTimeout(400);
+    const r = await runState(page);
+    check('run 2D: key 1 on the start screen starts a run', r.game === 'run' && r.wave === 1, JSON.stringify(r));
+    await page.evaluate(async () => {
+      const { spawnEnemy } = await import('./src/sim/enemies.js');
+      const w = window.__tugline.world;
+      for (const [t, x, y] of [['skiff', 6, -4], ['rival', -7, 3], ['turret', 7, 5], ['mine', -4, -6], ['boss', 0, 9]]) spawnEnemy(w, t, x, y);
+    });
+    await circleMouse(page, 3);
+    await snap(page, { path: path.join(OUT, 'run-enemies-2d.png') });
+    check('run 2D: three.js is not downloaded', !requested.some((u) => u.includes('three.module')));
+    check('run 2D: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 6. A run on a phone in portrait: real touch taps and drags through CDP.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=phone', { ...devices['iPhone 13'] });
+    const cdp = await ctx.newCDPSession(page);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
+    const tapAt = async (x, y) => {
+      await touch('touchStart', [[x, y]]);
+      await page.waitForTimeout(60);
+      await touch('touchEnd', []);
+    };
+    await snap(page, { path: path.join(OUT, 'phone-start.png') });
+    const sb = await page.locator('#start-run').boundingBox();
+    check('phone run: Start run is a big tap target', sb.height >= 64 && sb.width >= 240, `${sb.width.toFixed(0)}x${sb.height.toFixed(0)}`);
+    await tapAt(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await page.waitForTimeout(500);
+    let r = await runState(page);
+    check('phone run: tapping Start run begins wave 1', r.game === 'run' && r.wave === 1, JSON.stringify(r));
+    const vw = page.viewportSize();
+    const ax = vw.width / 2;
+    const ay = vw.height / 2;
+    for (let round = 0; round < 16 && (await runState(page)).phase === 'fight'; round++) {
+      await touch('touchStart', [[ax, ay]]);
+      // Drag so the tug circles the nearest enemy.
+      for (let i = 0; i < 150; i++) {
+        const o = await touchCircleOffset(page, i * 0.08);
+        await touch('touchMove', [[ax + o.x, ay + o.y]]);
+        await page.waitForTimeout(33);
+      }
+      await touch('touchEnd', []);
+    }
+    r = await runState(page);
+    check('phone run: touch circles clear wave 1', r.phase === 'pick', `${r.phase}, score ${r.score}`);
+    if (r.phase === 'pick') {
+      const c = await cardCentre(page, 2);
+      await snap(page, { path: path.join(OUT, 'phone-cards.png') });
+      const cb = await page.locator('.run-cards .card').nth(2).boundingBox();
+      check('phone run: cards are stacked full-width tap targets', cb.width > vw.width * 0.8 && cb.height >= 64, `${cb.width.toFixed(0)}x${cb.height.toFixed(0)}`);
+      await tapAt(c.x, c.y);
+      await page.waitForTimeout(300);
+      r = await runState(page);
+      check('phone run: tapping a card takes the upgrade', r.wave === 2 && r.picks.length === 1, JSON.stringify(r));
+    }
+    check('phone run: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
 

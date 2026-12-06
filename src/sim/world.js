@@ -60,6 +60,8 @@ export function createWorld(overrides = {}) {
   }));
   w.spinners = [makeSpinner(w, -3, 13, 's0')];
   initGrab(w); // GRAB HOOK: w.debris and w.grab
+  // Run-mode hook: plugins ({ tick(w, dt), substep(w, h) }) added by src/game/run.js. Empty in the sandbox.
+  w.plugins = [];
   return w;
 }
 
@@ -107,14 +109,14 @@ function quadDrag(b, h, q, above) {
 }
 
 /** Max-length constraint between two particles (slack allowed). */
-function maxLength(a, b, rest) {
+function maxLength(a, b, rest, k = 1) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const d = Math.hypot(dx, dy);
   if (d <= rest || d === 0) return;
   const wsum = a.im + b.im;
   if (wsum === 0) return;
-  const c = (d - rest) / (d * wsum);
+  const c = (k * (d - rest)) / (d * wsum);
   a.x += dx * c * a.im;
   a.y += dy * c * a.im;
   b.x -= dx * c * b.im;
@@ -228,6 +230,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
       }
     }
   }
+  for (const pl of w.plugins) pl.tick?.(w, dt); // run-mode hook (enemies, waves)
 
   grabTick(w, input, dt); // GRAB HOOK: presses, mass blend, re-latch
 
@@ -272,7 +275,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
     // Constraints.
     for (let it = 0; it < p.iterations; it++) {
       const tied = headFree(w) ? last - 1 : last; // GRAB HOOK: a free head is off the chain
-      for (let i = 0; i < tied; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest);
+      for (let i = 0; i < tied; i++) maxLength(w.nodes[i], w.nodes[i + 1], rest, p.chainStiff ?? 1); // chainStiff < 1: run upgrade
       for (const sp of w.spinners) {
         const c = STATIC(sp.cx, sp.cy, 0);
         const dx = sp.head.x - c.x;
@@ -285,6 +288,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
 
     collide(w, h);
     afterCollide(w, h); // GRAB HOOK: debris collisions, pin held debris to the head
+    for (const pl of w.plugins) pl.substep?.(w, h); // run-mode hook (enemies, waves)
   }
 }
 
@@ -392,4 +396,9 @@ export function applyParam(w, key, value) {
   if (key === 'headMass') setMass(w.head, value);
   if (key === 'chainLength') w.len = value;
   if (key === 'links') buildChain(w);
+  if (key === 'shipMass') setMass(w.ship, value); // used by run upgrades
+  if (key === 'headRadius') w.head.r = value; // used by run upgrades
 }
+
+// Physics helpers shared with src/sim/enemies.js (run mode). Read-only use; not part of the sandbox.
+export const kit = { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit };

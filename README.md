@@ -4,7 +4,7 @@ A physics toy and the start of a game. You fly a salvage tug, and a heavy head s
 
 Tugline is inspired by how *Arcanorum* (Bored.com, 2009) and *Hammerfight* (2009) feel. The setting, art and code are original.
 
-Status: **local toy, v0.1.0.** It has one arena, five practice hulks, one sparring post and seven pieces of salvage to grab. It isn't in git yet and isn't published.
+Status: **prototype, v0.2 in progress.** One arena with a sandbox (five practice hulks, a sparring post, seven pieces of salvage to grab) and a wave run (see **Runs**). Private repo: Preponderous-Software/tugline.
 
 ## Play it
 
@@ -37,6 +37,24 @@ The engine is a spring with a force cap. Every input device sets an **offset**, 
 
 **2D / 3D:** 3D is the default. The 2D view is a full fallback that never downloads three.js. The game remembers which one you picked, and it switches to 2D if WebGL won't start.
 
+## Runs
+
+The start screen offers **Start run** and **Sandbox**. Sandbox is the practice arena described above, unchanged. A run is a fight of about 10 minutes through 8 waves and a boss in the debris belt:
+
+- **Enemies** are physics bodies, so your head knocks them around, and they hurt you through the same impact rule (`0.25 · m · (v − 6)²` with *their* mass and the closing speed).
+  - **Pirate skiff**: light and fast. It lines up (it glows), then rams you.
+  - **Rival tug**: it has its own chain and head, and it circles you to swing. Head-on clashes can be parried.
+  - **Turret buoy**: heavy and slow. It keeps its distance and fires slugs. Bat a slug with your head and it hurts whatever it hits next.
+  - **Mine**: it drifts toward you and blows up on contact. Tap it gently and it flies off armed, then blows up on the next enemy it touches.
+  - **The Breaker (boss)**: a big rival tug with a 1.4 kg head and 500 hp. At half health it calls in skiffs.
+- **Upgrades:** after each wave, pick 1 of 3 (click, tap, keys 1/2/3, or the gamepad d-pad and A). Each one changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. The run's seed decides which three you're offered, so the same seed always offers the same choices.
+- **Health:** the hull has 150 hp in a run and doesn't regenerate. You get 35 hp back with each upgrade. The red ring around the tug is your health.
+- **Score** is the damage you deal times a hit-speed multiplier: 1× at 10 m/s closing speed, rising to 3× at 30 m/s. Knocking an enemy into another one, and batted slugs and mines, also score.
+- **Daily seed:** the seed is today's date, so everyone gets the same run that day. The best 10 scores are kept in this browser's localStorage (`tugline.best.v1`).
+- **URL parameters for testing:** `?seed=anything` sets the seed, and `?quick=1` makes every wave a single weak enemy. Quick runs keep their scores in a separate table.
+
+The code: `src/sim/enemies.js` holds the enemy bodies, AI and contacts. `src/game/run.js` holds the waves, upgrades, seeds and score table, as pure logic. `src/ui/run-ui.js` and `run-ui.css` hold the screens, the cards and the off-screen pointers. `src/view/run-2d.js` and `run-3d.js` draw the enemies. The run plugs into the world through `world.plugins`, which is empty in the sandbox. `node tools/run-bot.mjs [seed]` runs a crude bot through a whole run and prints how each wave went.
+
 ## How it works
 
 - `src/sim/`: the pure simulation. It has no DOM and no randomness, and it's tested with `node --test`.
@@ -65,8 +83,8 @@ These are starting points to tune by feel. No published Hammerfight formula exis
 ## Tests
 
 ```sh
-npm test                                                     # 23 simulation tests
-PW=/root/casework/node_modules/playwright node tools/smoke.cjs shots   # 28 browser checks; needs the server on :8800
+npm test                    # simulation, grab, enemies and runs
+tools/check.sh              # unit tests, vendor check and the headless browser playtest, one command
 ```
 
 `tools/smoke.cjs` drives real input against the running game:
@@ -74,6 +92,7 @@ PW=/root/casework/node_modules/playwright node tools/smoke.cjs shots   # 28 brow
 - **Grab, in both views:** fly to salvage and press Space to grab it, swing, Space to throw it, middle click to throw the head, and hold left click until it re-latches.
 - **2D view:** three.js must never be requested.
 - **iPhone 13 emulation:** real touch drags sent through Chrome DevTools, holding the reel buttons, and tapping Grab to throw the head and again to call it back.
+- **Runs** (with `?quick=1`): start a run with a click, a key and a touch tap; clear waves by circling the mouse or a finger around the nearest enemy; pick upgrade cards by click, key 3 and touch tap; end the run, check the score lands in the best table, then go back to the sandbox and confirm it still lands hits. It also screenshots every enemy type in both views.
 
 It saves screenshots to the folder you pass. It doesn't measure frame rate on a real phone: headless runs use software GL (about 20 fps), which says nothing about real devices.
 
@@ -83,6 +102,6 @@ Planned, not built yet:
 1. **Feel pass.** Play with the sliders and settle the numbers.
 2. **Grab stunned enemies**, not just salvage (salvage grabbing, throwing and head recall are built).
 3. **A planet's gravity well** in the arena, to bend swings.
-4. **Wave runs:** about 10 minutes, a choice of 1 of 3 upgrades that change the physics between waves, and a boss at the end.
+4. **Run balance** from real play. The headless bot (`tools/run-bot.mjs`) never reels in, and it usually dies around wave 3.
 
 Open decisions for the owner: repository and licence (MIT code and CC0 art are the usual defaults), and whether and when it goes on the arcade.

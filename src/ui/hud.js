@@ -33,7 +33,7 @@ export function createHud(root) {
       if (e.best && e.dmg >= 15) say(`Best hit: ${Math.round(e.dmg)}`, 1.6);
     } else if (e.type === 'parry') {
       say('Parried', 0.9);
-    } else if (e.type === 'break') {
+    } else if (e.type === 'break' && !e.enemy) { // run-mode kills have their own feedback
       say('Hulk broken', 1.2);
     } else if (e.type === 'grab') {
       say(`Grabbed a ${e.label} (${e.m} kg)`, 1.4);

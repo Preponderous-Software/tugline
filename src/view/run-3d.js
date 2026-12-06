@@ -1,0 +1,194 @@
+// 3D meshes for run mode: enemies, their chains, turret shots and the player's twin head.
+// Created by three-view.js; update() does nothing in the sandbox (no world.enemies).
+import * as THREE from 'three';
+
+const COLORS = { skiff: 0xe0503a, rival: 0xb8402e, turret: 0x3fb6a8, mine: 0xffd23f, boss: 0xd02a2a };
+
+export function createRunMeshes(scene) {
+  const dark = new THREE.MeshStandardMaterial({ color: 0x23262a, metalness: 0.5, roughness: 0.6 });
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0xa05a50, metalness: 0.5, roughness: 0.4, emissive: 0x200808 });
+  const MAX_BEADS = 400;
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 5), chainMat, MAX_BEADS);
+  beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  beads.count = 0;
+  beads.frustumCulled = false;
+  scene.add(beads);
+
+  const MAX_SHOTS = 40;
+  const shotMat = new THREE.MeshBasicMaterial({ color: 0xff50c8 });
+  const shotMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 10, 8), shotMat, MAX_SHOTS);
+  shotMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  shotMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHOTS * 3), 3);
+  shotMesh.count = 0;
+  shotMesh.frustumCulled = false;
+  scene.add(shotMesh);
+
+  const ringGeo = new THREE.RingGeometry(1, 1.12, 40);
+  const meshes = new Map(); // id -> { root, mat, hp, stun, head }
+  const tmp = new THREE.Object3D();
+  const col = new THREE.Color();
+
+  function hull(e) {
+    const T = e.type;
+    const mat = new THREE.MeshStandardMaterial({ color: COLORS[T], metalness: 0.4, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0, flatShading: true });
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+    if (T === 'skiff') {
+      const dart = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2, 4), mat);
+      dart.rotation.z = -Math.PI / 2; // nose along +x
+      dart.scale.set(e.r, 1, e.r);
+      body.add(dart);
+    } else if (T === 'rival' || T === 'boss') {
+      const k = e.r;
+      const hullMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9 * k, 0.6 * k, 1.3 * k), mat);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.7 * k, 0.5 * k, 0.9 * k), dark);
+      cab.position.set(-0.45 * k, 0.5 * k, 0);
+      body.add(hullMesh, cab);
+      if (T === 'boss') {
+        for (const z of [-0.7, 0.7]) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.25 * k, 0.9 * k, 6), dark);
+          spike.rotation.z = -Math.PI / 2;
+          spike.position.set(1.1 * k, 0, z * k);
+          body.add(spike);
+        }
+      }
+    } else if (T === 'turret') {
+      const buoy = new THREE.Mesh(new THREE.CylinderGeometry(e.r, e.r * 1.1, 1.0, 16), mat);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.5, 10), dark);
+      barrel.rotation.z = -Math.PI / 2;
+      barrel.position.set(0.9, 0.3, 0);
+      body.add(buoy, barrel);
+    } else if (T === 'mine') {
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(e.r, 0), new THREE.MeshStandardMaterial({ color: 0x3a3428, roughness: 0.7 }));
+      body.add(core);
+      for (let i = 0; i < 6; i++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 5), mat);
+        const a = (i / 6) * Math.PI * 2;
+        spike.position.set(Math.cos(a) * e.r, 0, Math.sin(a) * e.r);
+        spike.rotation.set(0, -a, -Math.PI / 2);
+        body.add(spike);
+      }
+    }
+    // Contextual health ring and stun ring, flat on the floor.
+    const hp = new THREE.Mesh(new THREE.RingGeometry(e.r + 0.25, e.r + 0.42, 40, 1, Math.PI / 2, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xff9a40, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    hp.rotation.x = -Math.PI / 2;
+    hp.position.y = 0.05;
+    hp.userData.k = 1;
+    root.add(hp);
+    const stun = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    stun.rotation.x = -Math.PI / 2;
+    stun.scale.setScalar(e.r + 0.7);
+    root.add(stun);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(e.r * 1.5, 16, 10), new THREE.MeshBasicMaterial({ color: 0xff5030, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+    root.add(glow);
+    let head = null;
+    if (e.flail) {
+      head = new THREE.Mesh(new THREE.DodecahedronGeometry(e.flail.head.r, 0), new THREE.MeshStandardMaterial({ color: 0x5a1a1a, emissive: 0xff2a2a, emissiveIntensity: 0.5, flatShading: true }));
+      scene.add(head);
+    }
+    scene.add(root);
+    return { root, body, mat, hp, stun, glow, head };
+  }
+
+  let twinHead = null;
+
+  function update(world, fx, dt) {
+    const enemies = world.enemies || [];
+    const seen = new Set();
+    let bi = 0;
+    const addChain = (nodes) => {
+      for (let i = 0; i < nodes.length - 1 && bi < MAX_BEADS; i++) {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        for (let j = 0; j < 2 && bi < MAX_BEADS; j++) {
+          const t = (j + 0.5) / 2;
+          tmp.position.set(a.x + (b.x - a.x) * t, 0.3, a.y + (b.y - a.y) * t);
+          tmp.scale.setScalar(1);
+          tmp.rotation.set(0, 0, 0);
+          tmp.updateMatrix();
+          beads.setMatrixAt(bi++, tmp.matrix);
+        }
+      }
+    };
+    const s = world.ship;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      seen.add(e.id);
+      let m = meshes.get(e.id);
+      if (!m) {
+        m = hull(e);
+        meshes.set(e.id, m);
+      }
+      m.root.position.set(e.x, 0, e.y);
+      const ang = e.type === 'skiff' && e.state === 'charge' ? Math.atan2(e.cy, e.cx) : Math.atan2(s.y - e.y, s.x - e.x);
+      m.body.rotation.y = e.type === 'mine' ? m.body.rotation.y + dt * (e.batted > 0 ? 8 : 1) : -ang;
+      const fl = fx.flash.get(e.id) || 0;
+      m.mat.emissiveIntensity = fl * 8;
+      const hpk = Math.max(0, e.hp / e.maxHp);
+      m.hp.visible = hpk < 0.999;
+      if (m.hp.visible && Math.abs(m.hp.userData.k - hpk) > 0.02) {
+        m.hp.userData.k = hpk;
+        m.hp.geometry.dispose();
+        m.hp.geometry = new THREE.RingGeometry(e.r + 0.25, e.r + 0.42, 40, 1, Math.PI / 2, Math.PI * 2 * hpk);
+      }
+      m.stun.visible = e.stun > 0 && e.type !== 'mine';
+      // Telegraphs: skiff lining up a charge, turret about to fire, armed mine.
+      let tele = 0;
+      if (e.type === 'skiff' && (e.state === 'aim' || e.state === 'charge')) tele = 1;
+      if (e.type === 'turret') tele = Math.max(0, 1 - e.fire / 0.8);
+      if (e.type === 'mine') tele = (Math.sin(world.t * (e.batted > 0 ? 30 : 8)) + 1) / 2;
+      m.glow.visible = tele > 0.05;
+      m.glow.material.opacity = 0.35 * tele;
+      if (e.flail) {
+        addChain(e.flail.nodes);
+        const hd = e.flail.head;
+        m.head.position.set(hd.x, 0.3, hd.y);
+        m.head.rotation.y += dt * 4;
+        m.head.material.emissive.setHex(e.stun > 0 ? 0x7fd8ff : 0xff2a2a);
+      }
+    }
+    for (const [id, m] of meshes) {
+      if (seen.has(id)) continue;
+      scene.remove(m.root);
+      if (m.head) scene.remove(m.head);
+      meshes.delete(id);
+    }
+
+    // The player's twin head (upgrade).
+    const twins = world.extraFlails || [];
+    for (const fl of twins) addChain(fl.nodes);
+    if (twins.length && !twinHead) {
+      twinHead = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x7a7068, metalness: 0.6, roughness: 0.4, emissive: 0xffa040, emissiveIntensity: 0.3, flatShading: true }));
+      scene.add(twinHead);
+    }
+    if (twinHead) {
+      twinHead.visible = twins.length > 0;
+      if (twins.length) {
+        const hd = twins[0].head;
+        twinHead.position.set(hd.x, 0.3, hd.y);
+        twinHead.scale.setScalar(hd.r);
+        twinHead.rotation.y += dt * 3;
+      }
+    }
+    beads.count = bi;
+    beads.instanceMatrix.needsUpdate = true;
+
+    const shots = world.shots || [];
+    let si = 0;
+    for (const sh of shots) {
+      if (si >= MAX_SHOTS) break;
+      tmp.position.set(sh.x, 0.4, sh.y);
+      tmp.scale.setScalar(sh.r / 0.35);
+      tmp.updateMatrix();
+      shotMesh.setMatrixAt(si, tmp.matrix);
+      shotMesh.setColorAt(si, col.setHex(sh.batted ? 0xffa040 : 0xff50c8));
+      si++;
+    }
+    shotMesh.count = si;
+    shotMesh.instanceMatrix.needsUpdate = true;
+    if (shotMesh.instanceColor) shotMesh.instanceColor.needsUpdate = true;
+  }
+
+  return { update };
+}
