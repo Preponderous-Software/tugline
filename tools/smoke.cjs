@@ -375,6 +375,8 @@ async function grabFlow(page, label, shot) {
     check('phone: holding Reel in shortens the chain', s2.len < lenBefore - 0.3, `${lenBefore.toFixed(2)} -> ${s2.len.toFixed(2)} m`);
     // Grab button: a third round button, tapped with a real touch.
     check('phone: Grab button is shown next to the reel buttons', await page.isVisible('#grab-btn'));
+    const smallChip = await page.evaluate(() => [...document.querySelectorAll('.corner .chip')].filter((c) => c.offsetParent).map((c) => c.getBoundingClientRect()).some((r) => r.height < 44 || r.width < 44));
+    check('phone: the corner chips are at least 44 px touch targets', !smallChip);
     const gb = await page.locator('#grab-btn').boundingBox();
     const tapGrab = async () => {
       const before = await actions(page);

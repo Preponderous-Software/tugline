@@ -21,6 +21,7 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 
 .corner { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; z-index: 5; }
 .chip { font: 600 14px/1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 18, 16, 0.7); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; min-height: 40px; cursor: pointer; }
+body[data-mode='touch'] .chip { min-height: 44px; min-width: 44px; } /* finger-sized targets */
 .chip:hover, .chip[aria-expanded='true'] { border-color: var(--orange); color: var(--orange); }
 .chip:focus-visible, .reel-btn:focus-visible, .tune button:focus-visible, .tune input:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
 
