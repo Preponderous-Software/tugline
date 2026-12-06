@@ -1,0 +1,25 @@
+name: CI
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci:
+    uses: Preponderous-Software/game-workflows/.github/workflows/static-game.yml@v1
+    with:
+      slug: tugline
+      timeout-minutes: 20
+      test: npm test && tools/check-vendor.sh
+      playwright: "1.61.1"
+      smoke: |
+        python3 -m http.server 8080 --bind 127.0.0.1 >http.log 2>&1 &
+        sleep 1
+        BASE=http://127.0.0.1:8080/ node tools/smoke.cjs smoke-out
+      artifact-name: smoke
+      deploy: false
