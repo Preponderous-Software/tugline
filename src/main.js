@@ -6,6 +6,7 @@ import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
 import { createRunUi } from './ui/run-ui.js';
+import { createHelp } from './ui/help.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -38,6 +39,7 @@ input.bindReelButton(document.getElementById('reel-out'), -1);
 input.bindGrabButton(document.getElementById('grab-btn')); // GRAB HOOK
 if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
 
+const help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
 
 // Run mode (src/ui/run-ui.js): start screen, waves, upgrade cards, game over.
@@ -96,7 +98,7 @@ const perf = { frames: 0, time: 0 };
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  acc += dt;
+  if (!help.isOpen) acc += dt; // paused while How to play is open
   const tick = 1 / world.p.hz;
   let n = 0;
   while (acc >= tick && n < 8) {
