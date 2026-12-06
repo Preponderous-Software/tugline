@@ -30,6 +30,7 @@ export const GRAB_DEFAULTS = Object.freeze({
 export function initGrab(w) {
   for (const [k, v] of Object.entries(GRAB_DEFAULTS)) if (!(k in w.p)) w.p[k] = v;
   w.debris = createDebris(w.p);
+  Object.assign(w.stats, { grabs: 0, throws: 0, releases: 0, latches: 0, bursts: 0 });
   w.grab = {
     head: w.head, // the chain end this state belongs to (the chain can be rebuilt)
     held: null, // debris on the hook
@@ -87,6 +88,7 @@ function latchDebris(w, d, h) {
   g.from = { x: d.x - w.head.x, y: d.y - w.head.y };
   d.held = true;
   d.thrown = 0;
+  w.stats.grabs++;
   w.head.r = Math.max(w.p.headRadius, d.r);
   emit(w, { type: 'grab', id: d.id, kind: d.kind, label: d.label, m: d.m, x: d.x, y: d.y });
 }
@@ -108,6 +110,7 @@ export function throwHeld(w, h) {
   head.r = w.p.headRadius;
   g.held = null;
   g.blend = 1;
+  w.stats.throws++;
   emit(w, { type: 'throw', id: d.id, kind: d.kind, x: d.x, y: d.y, speed: Math.hypot(v.x, v.y) });
 }
 
@@ -116,6 +119,7 @@ function detachHead(w) {
   g.free = true;
   g.freeT = 0;
   g.auto = false;
+  w.stats.releases++;
   emit(w, { type: 'release', x: w.head.x, y: w.head.y });
 }
 
@@ -139,6 +143,7 @@ function relatch(w, h) {
   g.free = false;
   g.auto = false;
   g.recalling = false;
+  w.stats.latches++;
   emit(w, { type: 'latch', x: head.x, y: head.y });
 }
 

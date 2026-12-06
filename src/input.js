@@ -3,6 +3,7 @@
 //  - Touch: drag from wherever the finger lands; the drag vector is the offset. Lift = brake.
 //  - Gamepad: left stick deflection is the offset. RT reels in, LT reels out.
 // Reel: hold left mouse / Reel in button / RT to pull in; right mouse / Reel out / LT to let out.
+// Grab: Space / middle mouse / Grab button / gamepad A. Edge-triggered: read() returns grab: true once per press.
 
 const TOUCH_PX_PER_M = 25; // ~110 px of drag ≈ 4.4 m offset ≈ 14 m/s cruise
 
@@ -16,6 +17,8 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
     wheel: 0,
     pad: null,
     started: false,
+    grab: false, // a Grab press waiting for the next read()
+    padA: false, // gamepad A held last poll (for edge detection)
   };
 
   const setMode = (m) => {
@@ -41,6 +44,10 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
     }
     setMode('mouse');
     st.cursor = { sx: e.clientX, sy: e.clientY };
+    if (e.button === 1) {
+      st.grab = true; // middle mouse: Grab
+      e.preventDefault();
+    }
     if (e.button === 0) st.reelIn = true;
     if (e.button === 2) st.reelOut = true;
   });
@@ -69,6 +76,18 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   target.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Middle click would start autoscroll.
+  target.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
+  // Space: Grab. Ignored while typing in a field (the Tune sliders keep their keys).
+  const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || typing(e)) return;
+    e.preventDefault(); // no page scroll, no click on a focused button
+    if (e.repeat) return;
+    first();
+    st.grab = true;
+  });
+  window.addEventListener('keyup', (e) => e.code === 'Space' && !typing(e) && e.preventDefault());
   target.addEventListener(
     'wheel',
     (e) => {
@@ -105,6 +124,24 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
     el.addEventListener('pointerleave', off);
   }
 
+  /** Tap-to-grab button for touch. */
+  function bindGrabButton(el) {
+    el.addEventListener('pointerdown', (e) => {
+      first();
+      st.grab = true;
+      el.classList.add('held');
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    const off = (e) => {
+      el.classList.remove('held');
+      e?.stopPropagation();
+    };
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  }
+
   function pollPad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {
@@ -115,6 +152,13 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
       const dead = 0.15;
       const rt = p.buttons[7]?.value || 0;
       const lt = p.buttons[6]?.value || 0;
+      const a = !!p.buttons[0]?.pressed;
+      if (a && !st.padA) {
+        first();
+        setMode('pad');
+        st.grab = true;
+      }
+      st.padA = a;
       if (m < dead && rt < 0.1 && lt < 0.1) {
         st.pad = st.mode === 'pad' ? { x: 0, y: 0, rt, lt } : null;
         return;
@@ -130,7 +174,7 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
 
   /**
    * Read the steering offset for this tick. ship = {x, y} in world metres.
-   * Returns { ox, oy, reel } where reel > 0 pulls in.
+   * Returns { ox, oy, reel, grab } where reel > 0 pulls in and grab is true once per press.
    */
   function read(ship, offsetMax) {
     pollPad();
@@ -159,8 +203,10 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
       st.wheel *= 0.85;
       if (Math.abs(st.wheel) < 0.02) st.wheel = 0;
     }
-    return { ox, oy, reel: Math.max(-1, Math.min(1, reel)) };
+    const grab = st.grab;
+    st.grab = false;
+    return { ox, oy, reel: Math.max(-1, Math.min(1, reel)), grab };
   }
 
-  return { read, bindReelButton, state: st };
+  return { read, bindReelButton, bindGrabButton, state: st };
 }

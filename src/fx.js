@@ -69,6 +69,20 @@ export function onEvent(fx, e) {
     case 'respawn':
       fx.rings.push({ x: e.x, y: e.y, life: 0.5, max: 0.5, size: 2.5, color: 'cool' });
       break;
+    // Grab events (src/sim/grab.js, debris.js).
+    case 'burst':
+      burst(fx, e.x, e.y, 120, 20, 0, 0, 1);
+      fx.rings.push({ x: e.x, y: e.y, life: 0.7, max: 0.7, size: 8, color: 'hot' });
+      fx.trauma = Math.min(1, fx.trauma + 0.7);
+      break;
+    case 'grab':
+    case 'latch':
+      fx.rings.push({ x: e.x, y: e.y, life: 0.25, max: 0.25, size: 1.5, color: 'cool' });
+      break;
+    case 'throw':
+    case 'release':
+      burst(fx, e.x, e.y, 8, 5, 0, 0, 0);
+      break;
   }
 }
 

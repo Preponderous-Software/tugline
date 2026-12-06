@@ -139,6 +139,8 @@ export function createThreeView(container) {
   const headMat = new THREE.MeshStandardMaterial({ color: 0x7a7068, metalness: 0.6, roughness: 0.4, emissive: ORANGE, emissiveIntensity: 0, flatShading: true });
   const headMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), headMat);
   const headRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.12, 6, 20), dark);
+  const coolRim = new THREE.MeshBasicMaterial({ color: COOL });
+  const coolRimDim = new THREE.MeshBasicMaterial({ color: COOL, transparent: true, opacity: 0.5 });
   headMesh.add(headRing);
   scene.add(headMesh);
 
@@ -194,6 +196,46 @@ export function createThreeView(container) {
     }
     return g;
   }
+
+  // Debris (GRAB HOOK): fuel tanks, dead satellites, scrap plates. Built on first sight.
+  const salvage = new Map();
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xb8462e, metalness: 0.4, roughness: 0.5 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, metalness: 0.2, roughness: 0.6 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d3a5c, metalness: 0.7, roughness: 0.3, emissive: 0x0a2440, emissiveIntensity: 0.6 });
+  const foilMat = new THREE.MeshStandardMaterial({ color: 0xc9b98a, metalness: 0.8, roughness: 0.35 });
+  const scrapMat = new THREE.MeshStandardMaterial({ color: 0x8f949a, metalness: 0.7, roughness: 0.5, flatShading: true });
+  function debrisMesh(d) {
+    let g = salvage.get(d.id);
+    if (g) return g;
+    g = new THREE.Group();
+    const r = d.r;
+    if (d.kind === 'tank') {
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.6, r * 0.8, 6, 14), tankMat);
+      body.rotation.z = Math.PI / 2;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.63, r * 0.63, r * 0.3, 14), creamMat);
+      band.rotation.z = Math.PI / 2;
+      g.add(body, band);
+    } else if (d.kind === 'sat') {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.75, r * 0.6, r * 0.9), foilMat));
+      for (const s of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(r * 0.6, r * 0.05, r * 0.55), panelMat);
+        panel.position.x = s * r * 0.72;
+        g.add(panel);
+      }
+      const dish = new THREE.Mesh(new THREE.ConeGeometry(r * 0.25, r * 0.2, 10, 1, true), foilMat);
+      dish.position.y = r * 0.4;
+      g.add(dish);
+    } else {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, r * 0.12, 5), scrapMat);
+      g.add(plate);
+    }
+    scene.add(g);
+    salvage.set(d.id, g);
+    return g;
+  }
+  const reachRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color: COOL, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  reachRing.rotation.x = -Math.PI / 2;
+  scene.add(reachRing);
 
   // Sparks and rings.
   const MAX_SPARKS = 500;
@@ -271,7 +313,9 @@ export function createThreeView(container) {
     // Chain.
     let bi = 0;
     const nodes = world.nodes;
-    for (let i = 0; i < nodes.length - 1 && bi < MAX_BEADS; i++) {
+    const grab = world.grab || {};
+    const segs = grab.free ? nodes.length - 2 : nodes.length - 1; // GRAB HOOK: a free head is off the chain
+    for (let i = 0; i < segs && bi < MAX_BEADS; i++) {
       const a = nodes[i];
       const b = nodes[i + 1];
       for (let j = 0; j < BEADS_PER_SEG && bi < MAX_BEADS; j++) {
@@ -288,7 +332,9 @@ export function createThreeView(container) {
     const hd = world.head;
     const ht = heat(fx, world);
     headMesh.position.set(hd.x, 0.3, hd.y);
-    headMesh.scale.setScalar(hd.r);
+    headMesh.scale.setScalar(grab.held ? world.p.headRadius * 0.55 : hd.r); // GRAB HOOK: a claw on held salvage
+    headRing.material = grab.free ? (grab.recalling ? coolRim : coolRimDim) : dark;
+    if (grab.held) headMesh.position.y = 0.3 + grab.held.r * 0.7;
     headMesh.rotation.y += dt * (2 + ht * 18);
     headMesh.rotation.x += dt * 1.3;
     headMat.emissiveIntensity = 0.12 + ht * 2.2;
@@ -320,6 +366,20 @@ export function createThreeView(container) {
       m.emissiveIntensity = fl * 10;
       const sq = 1 + fl * 2;
       g.scale.set(sq, 1 / sq, sq);
+    }
+
+    // GRAB HOOK: debris, and a ring on whatever the head could grab right now.
+    for (const d of world.debris || []) {
+      const g = debrisMesh(d);
+      g.visible = !d.gone;
+      if (!g.visible) continue;
+      g.position.set(d.x, 0.3, d.y);
+      g.rotation.set(0.35, -d.a, 0);
+    }
+    reachRing.visible = !!grab.target;
+    if (grab.target) {
+      reachRing.position.set(grab.target.x, 0.05, grab.target.y);
+      reachRing.scale.setScalar(grab.target.r + 0.35);
     }
 
     for (const sp of world.spinners) {

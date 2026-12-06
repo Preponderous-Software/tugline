@@ -126,7 +126,7 @@ function hitHulk(w, d, dmg, x, y, nx, ny, vn, h) {
 function burst(w, tank, h) {
   const p = w.p;
   tank.gone = p.debrisRespawn;
-  w.stats.bursts = (w.stats.bursts || 0) + 1;
+  w.stats.bursts++;
   w.events.push({ type: 'burst', id: tank.id, x: tank.x, y: tank.y, t: w.t });
   for (const d of w.dummies) {
     if (d.dead) continue;

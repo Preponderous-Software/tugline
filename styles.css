@@ -29,6 +29,8 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 body[data-mode='touch'] .reel { display: flex; }
 .reel-btn { width: 76px; height: 76px; border-radius: 50%; font: 600 13px/1.1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 18, 16, 0.6); border: 2px solid var(--line); touch-action: none; }
 .reel-btn.held { background: rgba(255, 160, 64, 0.35); border-color: var(--orange); }
+.grab-btn { border-color: rgba(127, 216, 255, 0.45); }
+.grab-btn.held { background: rgba(127, 216, 255, 0.3); border-color: var(--cool); }
 
 .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
 .num { position: absolute; left: 0; top: 0; font: 800 18px/1 system-ui, sans-serif; color: #ffe2b8; text-shadow: 0 0 6px rgba(255, 140, 40, 0.9), 0 2px 0 #000; will-change: transform, opacity; }
