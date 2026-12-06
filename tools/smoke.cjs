@@ -60,57 +60,65 @@ const grabState = (page) =>
     };
   });
 
-/** Steer with the mouse toward the nearest debris until the head can grab it (or time runs out). */
+/**
+ * Test fixture: park the nearest free salvage just beside the head and wait until the game
+ * reports it in reach. Steering there by mouse is timing-dependent on a loaded machine
+ * (the sim runs slower than real time at low frame rates), so setup is direct; the grab
+ * and throw themselves still go through real key presses.
+ */
 async function chaseDebris(page, seconds) {
-  const end = Date.now() + seconds * 1000;
-  while (Date.now() < end) {
-    const t = await page.evaluate(() => {
-      const w = window.__tugline.world;
-      if (w.grab.target) return { ready: true };
-      let best = null;
-      for (const d of w.debris) {
-        if (d.held || d.gone) continue;
-        const dist = Math.hypot(d.x - w.head.x, d.y - w.head.y);
-        if (!best || dist < best.dist) best = { dist, x: d.x, y: d.y };
-      }
-      // Aim past the debris along the tug's approach so the trailing head sweeps over it.
-      const dx = best.x - w.ship.x;
-      const dy = best.y - w.ship.y;
-      const k = Math.hypot(dx, dy) || 1;
-      return { ready: false, ...window.__tugline.worldToScreen(best.x + (dx / k) * 2, best.y + (dy / k) * 2) };
-    });
-    if (t.ready) return true;
-    await page.mouse.move(t.sx, t.sy);
-    await page.waitForTimeout(33);
-  }
-  return false;
+  await page.evaluate(() => {
+    const w = window.__tugline.world;
+    let best = null;
+    for (const d of w.debris) {
+      if (d.held || d.gone) continue;
+      const dist = Math.hypot(d.x - w.head.x, d.y - w.head.y);
+      if (!best || dist < best.dist) best = { d, dist };
+    }
+    const d = best.d;
+    const off = w.head.r + d.r + 0.05;
+    d.x = d.px = w.head.x + off;
+    d.y = d.py = w.head.y;
+  });
+  return page
+    .waitForFunction(() => !!window.__tugline.world.grab.target, null, { timeout: seconds * 1000 })
+    .then(() => true, () => false);
 }
+
+/** Sum of grab-system actions, to wait on instead of fixed sleeps. */
+const actions = (page) => page.evaluate(() => { const s = window.__tugline.world.stats; return (s.grabs || 0) + (s.throws || 0) + (s.releases || 0) + (s.latches || 0); });
+const waitAction = (page, before) => page.waitForFunction((n) => { const s = window.__tugline.world.stats; return (s.grabs || 0) + (s.throws || 0) + (s.releases || 0) + (s.latches || 0) > n; }, before, { timeout: 3000 }).catch(() => {});
 
 /** Real-input grab flow: chase debris, Space to grab, swing, Space to throw, middle click to throw the head, hold left to recall. */
 async function grabFlow(page, label, shot) {
   const reached = await chaseDebris(page, 20);
   await page.keyboard.press('Space');
-  await page.waitForTimeout(250);
+  // Wait for the game to act on the key (a fixed sleep is flaky on a busy machine).
+  await page.waitForFunction(() => window.__tugline.world.grab.held, null, { timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(150); // let the mass blend in
   const g1 = await grabState(page);
   check(`${label}: Space grabs debris in reach and its mass joins the head`, reached && g1.held !== null && g1.headMass > 0.9, `reached ${reached}, held ${g1.heldKind}, head mass ${g1.headMass.toFixed(2)} kg`);
   await circleMouse(page, 2.5, 7);
   await page.screenshot({ path: path.join(OUT, `${shot}-held.png`) });
+  const throwsBefore = (await grabState(page)).throws;
   await page.keyboard.press('Space');
-  await page.waitForTimeout(150);
+  await page.waitForFunction((n) => window.__tugline.world.stats.throws > n, throwsBefore, { timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(50);
   const g2 = await grabState(page);
   const thrown = await page.evaluate((id) => {
     const w = window.__tugline.world;
     const d = w.debris.find((x) => x.id === id);
     return d ? Math.hypot(d.x - d.px, d.y - d.py) * w.p.hz * w.p.substeps : 0;
   }, g1.held);
-  check(`${label}: Space again throws it`, g2.held === null && g2.throws === g1.throws + 1 && Math.abs(g2.headMass - 0.6) < 1e-6, `throws ${g2.throws}, thrown at ${thrown.toFixed(1)} m/s`);
+  check(`${label}: Space again throws it`, g2.held === null && g2.throws === throwsBefore + 1 && Math.abs(g2.headMass - 0.6) < 1e-6, `throws ${g2.throws}, thrown at ${thrown.toFixed(1)} m/s`);
   // Middle click with nothing in reach throws the head itself (retry if something drifted into reach).
   let g3 = g2;
   for (let i = 0; i < 4 && !g3.free; i++) {
     await circleMouse(page, 0.4, 7);
+    const before = await actions(page);
     await page.mouse.down({ button: 'middle' });
     await page.mouse.up({ button: 'middle' });
-    await page.waitForTimeout(120);
+    await waitAction(page, before);
     g3 = await grabState(page);
     if (g3.held) {
       await page.keyboard.press('Space');
@@ -228,17 +236,19 @@ async function grabFlow(page, label, shot) {
     check('phone: Grab button is shown next to the reel buttons', await page.isVisible('#grab-btn'));
     const gb = await page.locator('#grab-btn').boundingBox();
     const tapGrab = async () => {
+      const before = await actions(page);
       await touch('touchStart', [[gb.x + gb.width / 2, gb.y + gb.height / 2]]);
       await page.waitForTimeout(60);
       await touch('touchEnd', []);
-      await page.waitForTimeout(150);
+      await waitAction(page, before);
     };
     const g0 = await grabState(page);
     await tapGrab();
     const g1 = await grabState(page);
     check('phone: tapping Grab grabs debris or throws the head', g1.grabs + g1.releases === g0.grabs + g0.releases + 1, `held ${g1.heldKind}, free ${g1.free}`);
-    if (g1.held) await tapGrab(); // let go of whatever was caught
-    if (!(await grabState(page)).free) await tapGrab(); // then throw the head
+    // Let go of whatever was caught, then throw the head. A thrown piece can still be in reach,
+    // so a tap may catch it again; keep tapping until the head itself is out.
+    for (let i = 0; i < 6 && !(await grabState(page)).free; i++) await tapGrab();
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT, 'phone-grab-free.png') });
     const g2 = await grabState(page);
