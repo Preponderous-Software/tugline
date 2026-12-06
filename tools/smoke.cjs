@@ -248,6 +248,16 @@ async function grabFlow(page, label, shot) {
     const s1 = await stats(page);
     check('desktop: circling the mouse lands hits', s1.hits > 0, `hits ${s1.hits}, best ${s1.best.toFixed(1)}, total ${s1.total.toFixed(0)}`);
     await snap(page, { path: path.join(OUT, 'desktop-3d.png') });
+    // Escape pauses (opens How to play) and Escape again resumes.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    const pt0 = await page.evaluate(() => window.__tugline.world.t);
+    await page.waitForTimeout(400);
+    const paused = await page.evaluate((t) => ({ open: !document.querySelector('.help').hidden, still: window.__tugline.world.t === t }), pt0);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const resumed = await page.evaluate((t) => ({ open: !document.querySelector('.help').hidden, moved: window.__tugline.world.t > t }), pt0);
+    check('desktop: Escape pauses with help open, and again resumes', paused.open && paused.still && !resumed.open && resumed.moved, JSON.stringify({ paused, resumed }));
     const lenBefore = s1.len;
     await page.mouse.down({ button: 'left' });
     await page.waitForTimeout(800);

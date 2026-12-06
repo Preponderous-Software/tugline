@@ -1,4 +1,4 @@
-// How to play: a "?" chip and the H key open it, Escape or the chip closes it.
+// How to play: a "?" chip, the H key or Escape opens it; the same again closes it.
 // The game pauses while it is open. It shows the controls for the input the player is
 // actually using and a key to what things in the arena are.
 
@@ -9,7 +9,7 @@ const CONTROLS = {
     ['Hold left click / scroll up', 'reel in: the head spins faster'],
     ['Hold right click / scroll down', 'let the chain out'],
     ['Space or middle click', 'grab salvage in reach; again to throw it'],
-    ['H', 'this help'],
+    ['H, ? or Esc', 'pause and show this help'],
   ],
   touch: [
     ['Drag anywhere', 'fly: the tug pulls toward your finger'],
@@ -45,7 +45,7 @@ export function createHelp(root, chip, { getMode }) {
   function render() {
     const mode = CONTROLS[getMode()] ? getMode() : 'mouse';
     panel.innerHTML = `
-      <header><h2>How to play</h2><button type="button" class="close" aria-label="Close help">×</button></header>
+      <header><h2>How to play <small class="paused">Game paused</small></h2><button type="button" class="close" aria-label="Close help">×</button></header>
       <p class="goal">Swing the heavy head on your chain and smash things with it. The faster it is moving when it hits, the more damage it does.</p>
       <h3>Controls</h3>
       <dl>${CONTROLS[mode].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
@@ -76,7 +76,8 @@ export function createHelp(root, chip, { getMode }) {
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
     if (e.key === 'h' || e.key === 'H' || e.key === '?') toggle();
-    else if (e.key === 'Escape' && !panel.hidden) close();
+    // Escape pauses the way it does in most games; on the menu screens there is nothing to pause.
+    else if (e.key === 'Escape' && (!panel.hidden || document.body.dataset.game !== 'menu')) toggle();
   });
 
   return { open, close, toggle, get isOpen() { return !panel.hidden; } };

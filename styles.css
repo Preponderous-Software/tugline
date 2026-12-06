@@ -70,6 +70,7 @@ body[data-mode='touch'] .reel { display: flex; }
 .help { position: absolute; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px 22px; border-radius: 14px; background: rgba(14, 13, 12, 0.94); border: 1px solid var(--line); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
 .help header { display: flex; justify-content: space-between; align-items: center; }
 .help h2 { margin: 0; font-size: 20px; }
+.help h2 .paused { margin-left: 8px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--dim); vertical-align: 3px; }
 .help h3 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #ffa040; }
 .help .close { background: none; border: 0; color: var(--ink); font-size: 22px; min-width: 44px; min-height: 44px; cursor: pointer; }
 .help .goal { margin: 8px 0 0; }
