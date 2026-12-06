@@ -6,6 +6,7 @@
 import { createRun, startRun, pickUpgrade, abandonRun, dailySeed, insertBest } from '../game/run.js';
 import { createWorld } from '../sim/world.js';
 import { ENEMY_TYPES } from '../sim/enemies.js';
+import { coachFinished } from './coach.js';
 
 const BEST_KEY = 'tugline.best.v1';
 const QUICK_KEY = 'tugline.best.quick.v1'; // ?quick=1 test runs keep their own table
@@ -84,7 +85,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
        <button type="button" id="start-run" class="big primary"><span class="k">1</span><b>Start run</b><small class="seed"></small></button>
        <button type="button" id="start-sandbox" class="big"><span class="k">2</span><b>Sandbox</b><small>Practice hulks and a sparring post</small></button>
      </div>
-     <p class="best-line"></p>`,
+     <p class="best-line"></p>
+     <p class="help-line"></p>`,
   );
   // Wave banner.
   const banner = el('div', 'run-banner', '<b></b><small></small>');
@@ -122,6 +124,12 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     const best = loadBest();
     start.querySelector('.seed').textContent = `Daily belt · ${seed()}`;
     start.querySelector('.best-line').textContent = best.length ? `Best: ${fmt(best[0].score)}` : '';
+    // First time here: point at the sandbox, where the coach teaches the controls.
+    const sb = start.querySelector('#start-sandbox');
+    const fresh = !coachFinished();
+    sb.classList.toggle('new', fresh);
+    sb.querySelector('small').textContent = fresh ? 'New? Start here: learn to swing, hit, reel and grab' : 'Practice hulks and a sparring post';
+    start.querySelector('.help-line').textContent = document.body.dataset.mode === 'touch' ? 'Tap ? for how to play' : 'Press H or ? any time for how to play';
   }
   refreshStart();
 
@@ -202,6 +210,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     over.hidden = false;
     banner.classList.remove('show');
     bannerT = 0;
+    chip.classList.remove('confirm');
     chip.textContent = 'Menu';
   }
 
@@ -216,10 +225,24 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud }) {
     const c = e.target.closest('.card');
     if (c) pick(+c.dataset.i);
   });
+  // Ending a run throws away the score, so it takes a second click within a few seconds.
+  let confirmUntil = 0;
   chip.addEventListener('click', () => {
     const run = getWorld().run;
-    if (run && run.phase !== 'over') abandonRun(getWorld());
-    else toMenu();
+    if (!run || run.phase === 'over') return toMenu();
+    if (performance.now() < confirmUntil) {
+      confirmUntil = 0;
+      chip.classList.remove('confirm');
+      return abandonRun(getWorld());
+    }
+    confirmUntil = performance.now() + 3000;
+    chip.textContent = document.body.dataset.mode === 'touch' ? 'End run? Tap again' : 'End run? Click again';
+    chip.classList.add('confirm');
+    setTimeout(() => {
+      if (performance.now() < confirmUntil || !chip.classList.contains('confirm')) return;
+      chip.classList.remove('confirm');
+      if (getWorld().run?.phase !== 'over' && document.body.dataset.game === 'run') chip.textContent = 'End run';
+    }, 3050);
   });
   // Keep taps on the overlays from reaching the stage's steering.
   for (const n of [start, cards, over]) for (const t of ['pointerdown', 'wheel']) n.addEventListener(t, (e) => e.stopPropagation());

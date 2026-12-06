@@ -44,6 +44,11 @@ const coach = createCoach(app);
 const help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
 
+// Leaving the window mid-run (alt-tab, a notification) pauses instead of letting enemies hit a tug nobody is flying.
+window.addEventListener('blur', () => {
+  if (document.body.dataset.game === 'run' && !help.isOpen) help.open();
+});
+
 // Run mode (src/ui/run-ui.js): start screen, waves, upgrade cards, game over.
 const runUi = createRunUi(app, {
   getWorld: () => world,

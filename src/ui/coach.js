@@ -45,6 +45,12 @@ function load() {
   }
 }
 
+/** True once the player has ticked off every sandbox step (the start screen uses it to greet newcomers). */
+export function coachFinished() {
+  const done = load();
+  return STEPS.every((st) => done.has(st.id));
+}
+
 export function createCoach(root) {
   const line = document.createElement('div');
   line.className = 'coach';
