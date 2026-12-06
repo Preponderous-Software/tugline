@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, step } from '../src/sim/world.js';
+import { DEFAULTS } from '../src/sim/params.js';
+import { damageEnemy, spawnEnemy } from '../src/sim/enemies.js';
+import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, dailySeed, hashSeed, insertBest, abandonRun } from '../src/game/run.js';
+
+const dt = 1 / DEFAULTS.hz;
+const tick = (w, seconds, input = { ox: 0, oy: 0 }) => {
+  for (let i = 0, n = Math.round(seconds / dt); i < n; i++) step(w, input, dt);
+};
+const newRun = (seed = 'test', opts) => {
+  const w = createWorld();
+  const run = createRun(seed, opts);
+  startRun(w, run);
+  return { w, run };
+};
+/** Spawn the whole wave, then break every enemy. */
+const clearWave = (w) => {
+  for (let i = 0; i < 200 && w.run.queue.length; i++) tick(w, 0.5);
+  for (const e of [...w.enemies]) damageEnemy(w, e, 1e6, { vn: 20 });
+  tick(w, 0.3); // past the hitstop
+};
+
+test('a run has about 8 waves then a boss wave', () => {
+  assert.ok(WAVES.length >= 9);
+  assert.ok(WAVES.at(-1).boss);
+  assert.ok(WAVES.slice(0, -1).every((m) => !m.boss));
+});
+
+test('starting a run clears the practice targets, turns off regen and starts wave 1', () => {
+  const { w, run } = newRun();
+  assert.equal(w.dummies.length, 0);
+  assert.equal(w.spinners.length, 0);
+  assert.equal(w.p.shipRegen, 0);
+  assert.equal(run.wave, 1);
+  assert.ok(w.events.some((e) => e.type === 'wave' && e.n === 1));
+  const spawns = [];
+  for (let i = 0; i < 4 * DEFAULTS.hz; i++) {
+    step(w, { ox: 0, oy: 0 }, dt);
+    spawns.push(...w.events.filter((e) => e.type === 'spawn'));
+    w.events.length = 0;
+  }
+  assert.ok(spawns.length > 0, 'nothing spawned');
+  for (const e of spawns) assert.ok(Math.hypot(e.x, e.y) > w.p.arenaRadius - 3, 'spawned away from the edge');
+});
+
+test('no regen in a run', () => {
+  const { w } = newRun();
+  w.ship.hp = 50;
+  w.ship.hurtAgo = 10;
+  w.enemies = [];
+  w.run.queue = [];
+  w.run.phase = 'pick'; // nothing happening
+  tick(w, 3);
+  assert.equal(w.ship.hp, 50);
+});
+
+test('clearing a wave offers 3 distinct upgrades; picking one starts the next wave and heals a bit', () => {
+  const { w, run } = newRun();
+  clearWave(w);
+  assert.equal(run.phase, 'pick');
+  assert.equal(run.offers.length, 3);
+  assert.equal(new Set(run.offers.map((u) => u.id)).size, 3);
+  assert.ok(w.events.some((e) => e.type === 'cleared'));
+  w.ship.hp = 40;
+  const up = pickUpgrade(w, 1);
+  assert.ok(up);
+  assert.equal(run.wave, 2);
+  assert.equal(run.phase, 'fight');
+  assert.ok(w.ship.hp > 40);
+  assert.equal(pickUpgrade(w, 0), null, 'a second pick should not be possible mid-wave');
+});
+
+test('there are at least 8 upgrades and each changes its intended parameters', () => {
+  assert.ok(UPGRADES.length >= 8);
+  for (const up of UPGRADES) {
+    const w = createWorld();
+    const before = Object.fromEntries(up.keys.map((k) => [k, w.p[k]]));
+    up.apply(w);
+    for (const k of up.keys) assert.notEqual(w.p[k], before[k], `${up.id} did not change ${k}`);
+  }
+});
+
+test('upgrades change the bodies, not just numbers', () => {
+  const heavy = createWorld();
+  UPGRADES.find((u) => u.id === 'wrecker').apply(heavy);
+  assert.ok(heavy.head.m > DEFAULTS.headMass * 1.5 && heavy.head.r > DEFAULTS.headRadius);
+  const hauler = createWorld();
+  UPGRADES.find((u) => u.id === 'hauler').apply(hauler);
+  assert.ok(hauler.ship.m > DEFAULTS.shipMass);
+  const long = createWorld();
+  UPGRADES.find((u) => u.id === 'longline').apply(long);
+  assert.ok(long.len > DEFAULTS.chainLength);
+  const { w } = newRun();
+  UPGRADES.find((u) => u.id === 'twin').apply(w);
+  assert.equal(w.extraFlails.length, 1);
+});
+
+test('the bungee line stretches under load where the normal chain does not', () => {
+  const stretch = (bungee) => {
+    const w = createWorld();
+    w.dummies = [];
+    w.spinners = [];
+    if (bungee) UPGRADES.find((u) => u.id === 'bungee').apply(w);
+    let worst = 0;
+    for (let i = 0; i < 6 * DEFAULTS.hz; i++) {
+      const a = Math.atan2(w.ship.y, w.ship.x) + 0.6;
+      step(w, { ox: Math.cos(a) * 10 - w.ship.x, oy: Math.sin(a) * 10 - w.ship.y }, dt);
+      worst = Math.max(worst, Math.hypot(w.head.x - w.ship.x, w.head.y - w.ship.y) - w.len);
+    }
+    return worst;
+  };
+  assert.ok(stretch(true) > stretch(false) + 0.2);
+});
+
+test('magnet head pulls enemies toward the head', () => {
+  const gap = (magnet) => {
+    const { w } = newRun();
+    if (magnet) UPGRADES.find((u) => u.id === 'magnet').apply(w);
+    w.run.queue = [];
+    w.run.phase = 'pick'; // no more spawns
+    const e = spawnEnemy(w, 'turret', w.head.x + 5, w.head.y);
+    e.stun = 99; // no engine of its own
+    tick(w, 1.5);
+    return Math.hypot(e.x - w.head.x, e.y - w.head.y);
+  };
+  assert.ok(gap(true) < gap(false) - 0.5, `${gap(true).toFixed(2)} vs ${gap(false).toFixed(2)}`);
+});
+
+test('same seed gives the same upgrade offers; different seeds differ somewhere', () => {
+  const ids = (seed) => {
+    const { w, run } = newRun(seed);
+    const seen = [];
+    for (let n = 0; n < 4; n++) {
+      clearWave(w);
+      seen.push(run.offers.map((u) => u.id).join(','));
+      pickUpgrade(w, 0);
+    }
+    return seen;
+  };
+  assert.deepEqual(ids('2026-12-05'), ids('2026-12-05'));
+  const many = new Set(['a', 'b', 'c', 'd', 'e'].map((s) => ids(s).join('|')));
+  assert.ok(many.size > 1);
+  const r = createRun('x');
+  assert.deepEqual(offersFor(r, 3).map((u) => u.id), offersFor(createRun('x'), 3).map((u) => u.id));
+});
+
+test('upgrades at their max are not offered again', () => {
+  const run = createRun('cap');
+  for (const u of UPGRADES) run.counts[u.id] = u.max;
+  run.counts.magnet = 0;
+  assert.deepEqual(offersFor(run).map((u) => u.id), ['magnet']);
+});
+
+test('death ends the run and freezes the tug', () => {
+  const { w, run } = newRun();
+  w.ship.hp = 0;
+  tick(w, 0.1);
+  assert.equal(run.phase, 'over');
+  assert.equal(run.result, 'dead');
+  assert.ok(w.events.some((e) => e.type === 'over' && !e.won));
+  assert.ok(w.ship.stun > 1000);
+  const wave = run.wave;
+  tick(w, 5);
+  assert.equal(run.wave, wave);
+});
+
+test('killing the boss wins the run', () => {
+  const { w, run } = newRun('boss', { quick: true });
+  for (let n = 1; n < WAVES.length; n++) {
+    clearWave(w);
+    assert.equal(run.phase, 'pick', `wave ${n}`);
+    pickUpgrade(w, 0);
+  }
+  assert.equal(run.wave, WAVES.length);
+  for (let i = 0; i < 20 && run.queue.length; i++) tick(w, 0.5);
+  assert.ok(w.enemies.some((e) => e.type === 'boss'));
+  clearWave(w);
+  assert.equal(run.phase, 'over');
+  assert.equal(run.result, 'victory');
+  assert.ok(run.score > 0);
+});
+
+test('the boss calls in help at half health', () => {
+  const { w, run } = newRun('rage');
+  run.wave = WAVES.length - 1;
+  clearWave(w); // clears whatever wave 1 had
+  run.wave = WAVES.length - 1;
+  pickUpgrade(w, 0);
+  for (let i = 0; i < 20 && run.queue.length; i++) tick(w, 0.5);
+  const boss = w.enemies.find((e) => e.type === 'boss');
+  assert.ok(boss);
+  boss.hp = boss.maxHp * 0.4;
+  tick(w, 0.05);
+  assert.ok(run.bossRage);
+  assert.ok(run.queue.length > 0);
+});
+
+test('abandoning counts as a loss', () => {
+  const { w, run } = newRun();
+  abandonRun(w);
+  assert.equal(run.result, 'dead');
+});
+
+test('daily seed comes from the local date', () => {
+  assert.equal(dailySeed(new Date(2026, 11, 5, 23, 59)), '2026-12-05');
+  assert.equal(hashSeed('2026-12-05'), hashSeed('2026-12-05'));
+  assert.notEqual(hashSeed('2026-12-05'), hashSeed('2026-12-06'));
+});
+
+test('best-score table keeps the top entries, highest first', () => {
+  let t = [];
+  for (const s of [10, 50, 30]) t = insertBest(t, { score: s }, 2).table;
+  assert.deepEqual(t.map((e) => e.score), [50, 30]);
+  const r = insertBest(t, { score: 5 }, 2);
+  assert.equal(r.rank, -1);
+  assert.equal(insertBest(t, { score: 99 }, 2).rank, 0);
+  assert.equal(insertBest('garbage', { score: 1 }).rank, 0);
+});
