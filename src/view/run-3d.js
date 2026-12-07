@@ -15,7 +15,8 @@ export function createRunMeshes(scene) {
   scene.add(beads);
 
   const MAX_SHOTS = 40;
-  const shotMat = new THREE.MeshBasicMaterial({ color: 0xff50c8 });
+  // White, so the per-instance colour is the colour you see (a batted slug is orange, as in 2D).
+  const shotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const shotMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 10, 8), shotMat, MAX_SHOTS);
   shotMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   shotMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHOTS * 3), 3);
@@ -24,7 +25,12 @@ export function createRunMeshes(scene) {
   scene.add(shotMesh);
 
   const ringGeo = new THREE.RingGeometry(1, 1.12, 40);
-  const meshes = new Map(); // id -> { root, mat, hp, stun, head }
+  // Keyed by the enemy object, not its id: ids restart at e1 in every new run world.
+  const meshes = new Map(); // enemy -> { type, root, body, mat, hp, stun, glow, head, seen }
+  // A dead enemy's meshes wait here for the next one of its type, so GPU buffers stop
+  // growing wave after wave.
+  const spare = new Map(); // type -> [mesh set]
+  let frame = 0;
   const tmp = new THREE.Object3D();
   const col = new THREE.Color();
 
@@ -70,6 +76,13 @@ export function createRunMeshes(scene) {
         body.add(spike);
       }
     }
+    // The lamps the 2D view draws: a turret's pink charge light, a mine's blinking red core.
+    let lamp = null;
+    if (T === 'turret' || T === 'mine') {
+      lamp = new THREE.Mesh(new THREE.SphereGeometry(e.r * 0.36, 12, 8), new THREE.MeshBasicMaterial({ color: T === 'mine' ? 0xff3c28 : 0xff50c8, transparent: true }));
+      lamp.position.y = T === 'mine' ? e.r : 0.55;
+      body.add(lamp);
+    }
     // Contextual health ring and stun ring, flat on the floor.
     const hp = new THREE.Mesh(new THREE.RingGeometry(e.r + 0.25, e.r + 0.42, 40, 1, Math.PI / 2, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xff9a40, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     hp.rotation.x = -Math.PI / 2;
@@ -88,38 +101,57 @@ export function createRunMeshes(scene) {
       scene.add(head);
     }
     scene.add(root);
-    return { root, body, mat, hp, stun, glow, head };
+    return { type: T, root, body, mat, hp, stun, glow, head, lamp, seen: 0 };
+  }
+
+  function acquire(e) {
+    const m = spare.get(e.type)?.pop();
+    if (!m) return hull(e);
+    m.root.visible = true;
+    if (m.head) m.head.visible = true;
+    m.body.rotation.set(0, 0, 0);
+    return m;
+  }
+
+  function release(m) {
+    m.root.visible = false;
+    if (m.head) m.head.visible = false;
+    if (!spare.has(m.type)) spare.set(m.type, []);
+    spare.get(m.type).push(m);
+  }
+
+  /** Two beads per chain segment, written from index `bi`; returns the next free index. */
+  function addBeads(nodes, bi) {
+    for (let i = 0; i < nodes.length - 1 && bi < MAX_BEADS; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      for (let j = 0; j < 2 && bi < MAX_BEADS; j++) {
+        const t = (j + 0.5) / 2;
+        tmp.position.set(a.x + (b.x - a.x) * t, 0.3, a.y + (b.y - a.y) * t);
+        tmp.scale.setScalar(1);
+        tmp.rotation.set(0, 0, 0);
+        tmp.updateMatrix();
+        beads.setMatrixAt(bi++, tmp.matrix);
+      }
+    }
+    return bi;
   }
 
   let twinHead = null;
 
   function update(world, fx, dt) {
     const enemies = world.enemies || [];
-    const seen = new Set();
+    frame++;
     let bi = 0;
-    const addChain = (nodes) => {
-      for (let i = 0; i < nodes.length - 1 && bi < MAX_BEADS; i++) {
-        const a = nodes[i];
-        const b = nodes[i + 1];
-        for (let j = 0; j < 2 && bi < MAX_BEADS; j++) {
-          const t = (j + 0.5) / 2;
-          tmp.position.set(a.x + (b.x - a.x) * t, 0.3, a.y + (b.y - a.y) * t);
-          tmp.scale.setScalar(1);
-          tmp.rotation.set(0, 0, 0);
-          tmp.updateMatrix();
-          beads.setMatrixAt(bi++, tmp.matrix);
-        }
-      }
-    };
     const s = world.ship;
     for (const e of enemies) {
       if (e.dead) continue;
-      seen.add(e.id);
-      let m = meshes.get(e.id);
+      let m = meshes.get(e);
       if (!m) {
-        m = hull(e);
-        meshes.set(e.id, m);
+        m = acquire(e);
+        meshes.set(e, m);
       }
+      m.seen = frame;
       m.root.position.set(e.x, 0, e.y);
       const ang = e.type === 'skiff' && e.state === 'charge' ? Math.atan2(e.cy, e.cx) : Math.atan2(s.y - e.y, s.x - e.x);
       m.body.rotation.y = e.type === 'mine' ? m.body.rotation.y + dt * (e.batted > 0 ? 8 : 1) : -ang;
@@ -140,24 +172,24 @@ export function createRunMeshes(scene) {
       if (e.type === 'mine') tele = (Math.sin(world.t * (e.batted > 0 ? 30 : 8)) + 1) / 2;
       m.glow.visible = tele > 0.05;
       m.glow.material.opacity = 0.35 * tele;
+      if (m.lamp) m.lamp.material.opacity = 0.3 + 0.7 * tele;
       if (e.flail) {
-        addChain(e.flail.nodes);
+        bi = addBeads(e.flail.nodes, bi);
         const hd = e.flail.head;
         m.head.position.set(hd.x, 0.3, hd.y);
         m.head.rotation.y += dt * 4;
         m.head.material.emissive.setHex(e.stun > 0 ? 0x7fd8ff : 0xff2a2a);
       }
     }
-    for (const [id, m] of meshes) {
-      if (seen.has(id)) continue;
-      scene.remove(m.root);
-      if (m.head) scene.remove(m.head);
-      meshes.delete(id);
+    for (const [e, m] of meshes) {
+      if (m.seen === frame) continue;
+      release(m);
+      meshes.delete(e);
     }
 
     // The player's twin head (upgrade).
     const twins = world.extraFlails || [];
-    for (const fl of twins) addChain(fl.nodes);
+    for (const fl of twins) bi = addBeads(fl.nodes, bi);
     if (twins.length && !twinHead) {
       twinHead = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x7a7068, metalness: 0.6, roughness: 0.4, emissive: 0xffa040, emissiveIntensity: 0.3, flatShading: true }));
       scene.add(twinHead);

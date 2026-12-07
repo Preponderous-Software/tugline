@@ -83,6 +83,12 @@ export function createTunePanel(root, button, { getWorld, apply }) {
   };
   button.addEventListener('click', () => setOpen(panel.hidden));
   panel.querySelector('.close').addEventListener('click', () => setOpen(false));
+  panel.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation(); // Escape closes the panel here, instead of opening How to play
+    setOpen(false);
+    button.focus();
+  });
   // Keep slider drags from steering the ship.
   for (const t of ['pointerdown', 'pointermove', 'wheel']) panel.addEventListener(t, (e) => e.stopPropagation());
 

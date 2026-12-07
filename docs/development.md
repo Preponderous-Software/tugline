@@ -1,0 +1,80 @@
+# Development
+
+Plain ES modules, no build step, no runtime dependencies beyond the vendored three.js.
+
+## Run it
+
+```sh
+tools/dev.sh start    # serves this checkout and prints the URL
+tools/dev.sh stop
+```
+
+Any static server works too.
+
+URL parameters:
+
+| Parameter | Effect |
+|---|---|
+| `?view=2d` / `?view=3d` | Start in that view |
+| `?seed=anything` | Set the run's seed instead of today's date |
+| `?quick=1` | Every wave is a single weak enemy. Scores go in separate tables. |
+
+`demo.html` is an autopilot demo with an fps readout, for checking a real GPU.
+
+## Tests
+
+```sh
+npm test                    # simulation, grab, gravity, enemies and runs
+tools/check.sh              # unit tests, vendor check and the headless browser playtest
+tools/check.sh --unit       # the fast part only
+```
+
+CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm install --no-save playwright@1.61.1 && npx playwright install chromium`. Screenshots go to `shots/` (set `OUT` to change that). `tools/setup.sh` turns on a pre-commit hook that syntax-checks staged JavaScript, runs the unit tests and checks the vendored files.
+
+`tools/smoke.cjs` drives real input against the running game:
+
+- **Desktop:** mouse circles that must land hits, reeling with left and right click, a Tune slider that must change the physics, the 2D/3D switch and that it's remembered.
+- **Grab, in both views:** fly to salvage, grab it, swing and throw it, throw the head, and reel until it re-latches.
+- **2D view:** three.js must never be requested.
+- **iPhone 13 emulation:** touch drags sent through Chrome DevTools, the reel buttons and Grab.
+- **Runs and Endless** (with `?quick=1`): start by click, key and touch tap, clear waves, pick upgrades, end a run and check the best table, then go back to the sandbox.
+
+It doesn't measure frame rate on a real device: headless runs use software GL.
+
+`node tools/run-bot.mjs [seed] [quick]` runs a crude bot through a whole run and prints how each wave went. The bot never reels in and usually dies partway through, so don't read its results as balance data.
+
+## Code layout
+
+- `src/sim/`: the pure simulation. No DOM and no randomness, tested with `node --test`.
+  - Every body is a Verlet particle.
+  - The chain is a set of max-length position constraints, so it can go slack. The tug, links and head all have mass, so the head pulls the tug as hard as the tug pulls the head.
+  - It runs at a fixed 120 Hz, split into 6 substeps with 2 constraint passes each.
+  - `world.js` is the step function; `rules.js` has steering, damage and hitstop; `params.js` has the tuning values and the Tune sliders.
+  - `debris.js`, `grab.js` and `phys.js`: salvage, the grab/throw/recall rules and shared helpers (including the swept-circle test that stops a free head or thrown salvage tunnelling through a hulk). `world.js` calls into them at the points marked `GRAB HOOK`.
+  - `gravity.js`: the gravity well, a softened inverse square with a cap.
+  - `enemies.js`: enemy bodies, AI and contacts.
+- `src/game/run.js`: waves, upgrades, seeds and the score table, as pure logic. A run plugs into the world through `world.plugins`, which is empty in the sandbox.
+- `src/view/`: two views of the same flat world, `three-view.js` (the world lies on the y = 0 plane) and `canvas-view.js`, plus `run-2d.js` and `run-3d.js` for the enemies.
+- `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
+- `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`), the owned-upgrades strip (`upgrades.js`) and the run screens (`run-ui.js`, `run-ui.css`).
+- `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
+
+## Starting numbers (ship radius = 1 m)
+
+| | |
+|---|---|
+| Ship / head mass | 1.0 / 0.6 kg |
+| Chain | 3.5 m, 8 links, reels between 1.5 and 5 m at 1.5 m/s |
+| Engine | spring k = 40, critically damped, capped at 30 N |
+| Damage | `0.25 · m_head · max(0, v_closing − 6)²`, capped at 60 per hit. A 20 m/s hit with the 0.6 kg head does about 29. |
+| Hitstop | 40 ms + 2 ms per damage point, capped at 120 ms |
+| Knockback | restitution 0.3, plus 0.5 N·s per damage point |
+| Gravity well | `80 / (d² + 1.6²)` m/s², capped at 14. About 3 m/s² at 5 m and 0.8 at 10 m. Thrust is stronger than the cap, so the tug can always pull free. |
+
+These are starting points to tune by feel. The squared-speed-above-a-threshold shape is a design choice, not a published formula from either inspiration.
+
+## Deploying
+
+`.github/workflows/arcade.yml` publishes to the live site after CI passes on `main`. Only `index.html`, `styles.css`, `LICENSE`, `src/` and `vendor/` are uploaded. The deployed version is the `package.json` version plus the commit.
+
+`tools/play-tugline.bat` is an optional Windows launcher for a clone kept in WSL; set `TL_SRC` to the clone's folder.

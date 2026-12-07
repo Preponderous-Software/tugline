@@ -31,11 +31,16 @@ let view = null;
 const HINTS = {
   mouse: 'Move the mouse to fly. The weight follows. Hold left click to reel in, right click to let out. Space grabs and throws.',
   touch: 'Drag anywhere to fly. Hold the reel buttons to pull in or let out. Tap Grab to grab and throw.',
-  pad: 'Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws.',
+  pad: 'Left stick flies. Hold RT to reel in, LT to let out. A grabs and throws. Start for help.',
 };
 const controlsHint = () => HINTS[document.body.dataset.mode] || HINTS.mouse;
 
+const touchFirst = matchMedia('(hover: none)').matches;
+let help = null;
+let runUi = null;
 const input = createInput(stage, {
+  initialMode: touchFirst ? 'touch' : 'mouse', // phones read touch wording before the first drag
+  blocked: () => !!(help?.isOpen || runUi?.menuOpen),
   screenToWorld: (sx, sy) => view?.screenToWorld(sx, sy) ?? null,
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
@@ -55,23 +60,27 @@ function updateGrabBtn() {
   if (grabBtn.textContent !== label) grabBtn.textContent = label;
   grabBtn.classList.toggle('ready', !!g.target);
 }
-if (matchMedia('(hover: none)').matches) document.body.dataset.mode = 'touch';
+if (touchFirst) document.body.dataset.mode = 'touch';
 
 const coach = createCoach(app);
-const help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode });
+help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode, onToggle: () => input.release() });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
 
 // Leaving the window mid-run (alt-tab, a notification) pauses instead of letting enemies hit a tug nobody is flying.
-window.addEventListener('blur', () => {
-  if (document.body.dataset.game === 'run' && !help.isOpen) help.open();
-});
+function pauseIfRunning() {
+  const { game, screen } = document.body.dataset;
+  if (game === 'run' && screen !== 'over' && !help.isOpen) help.open();
+}
+window.addEventListener('blur', pauseIfRunning);
+document.addEventListener('visibilitychange', () => document.hidden && pauseIfRunning());
 
 // Run mode (src/ui/run-ui.js): start screen, waves, upgrade cards, game over.
-const runUi = createRunUi(app, {
+runUi = createRunUi(app, {
+  help,
   getWorld: () => world,
   setWorld: (w) => {
     world = w;
-    fx.trail.length = 0;
+    Object.assign(fx, createFx()); // no sparks, rings or shake from the old world
   },
   sandboxWorld,
   hud,

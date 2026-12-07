@@ -12,13 +12,13 @@
 </head>
 <body>
 <main id="app">
-  <div id="stage" aria-label="Arena. Move the mouse or drag to fly the tug."></div>
+  <div id="stage" role="region" aria-label="Arena. Move the mouse or drag to fly the tug."></div>
   <div class="corner">
     <button type="button" id="view-btn" class="chip">2D</button>
     <button type="button" id="tune-btn" class="chip" aria-expanded="false">Tune</button>
     <button type="button" id="help-btn" class="chip" aria-expanded="false" aria-label="How to play" title="How to play (H)">?</button>
   </div>
-  <div class="reel" aria-label="Reel controls">
+  <div class="reel" role="group" aria-label="Reel controls">
     <button type="button" id="reel-out" class="reel-btn">Reel out</button>
     <button type="button" id="reel-in" class="reel-btn">Reel in</button>
     <button type="button" id="grab-btn" class="reel-btn grab-btn">Grab</button>

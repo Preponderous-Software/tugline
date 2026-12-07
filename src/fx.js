@@ -102,9 +102,9 @@ export function update(fx, world, dt) {
     s.vx *= 1 - 3 * dt;
     s.vy *= 1 - 3 * dt;
   }
-  fx.sparks = fx.sparks.filter((s) => s.life > 0);
+  compact(fx.sparks);
   for (const r of fx.rings) r.life -= dt;
-  fx.rings = fx.rings.filter((r) => r.life > 0);
+  compact(fx.rings);
   updateChunksAndBlooms(fx, dt, world);
   for (const [k, v] of fx.flash) {
     if (v - dt <= 0) fx.flash.delete(k);
@@ -120,8 +120,12 @@ export function update(fx, world, dt) {
   const last = fx.trail[fx.trail.length - 1];
   const speed = last ? Math.hypot(head.x - last.x, head.y - last.y) / Math.max(dt, 1e-3) : 0;
   if (world.hitstop <= 0) {
-    fx.trail.push({ x: head.x, y: head.y, speed });
-    if (fx.trail.length > 28) fx.trail.shift();
+    // At full length the oldest point is recycled as the newest.
+    const p = fx.trail.length >= 28 ? fx.trail.shift() : {};
+    p.x = head.x;
+    p.y = head.y;
+    p.speed = speed;
+    fx.trail.push(p);
   }
 }
 
@@ -195,11 +199,13 @@ function updateChunksAndBlooms(fx, dt, world) {
     c[j++] = p;
   }
   c.length = j;
-  const b = fx.blooms;
-  j = 0;
-  for (let i = 0; i < b.length; i++) {
-    b[i].life -= dt;
-    if (b[i].life > 0) b[j++] = b[i];
-  }
-  b.length = j;
+  for (const b of fx.blooms) b.life -= dt;
+  compact(fx.blooms);
+}
+
+/** Drop the expired entries in place, keeping order. */
+function compact(list) {
+  let j = 0;
+  for (let i = 0; i < list.length; i++) if (list[i].life > 0) list[j++] = list[i];
+  list.length = j;
 }
