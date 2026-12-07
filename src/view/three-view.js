@@ -682,7 +682,7 @@ export function createThreeView(container) {
     runMeshes.update(world, fx, dt); // run mode only; no-op in the sandbox
 
     // Sparks.
-    // Only live sparks are drawn and uploaded; with none, nothing is.
+    // Only live sparks are drawn; with none, nothing is drawn or uploaded.
     const sp = fx.sparks;
     const live = Math.min(sp.length, MAX_SPARKS);
     for (let i = 0; i < live; i++) {
