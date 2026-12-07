@@ -30,6 +30,7 @@ The start screen offers **Start run** (key **1**), **Endless** (**2**) and **San
 
 - **Help and pause:** **H**, **?** or **Esc**, or the **?** button in the corner. Press again to carry on. A run also pauses when the window loses focus.
 - **Menus:** click, tap or press the number shown. Arrow keys also move between menu buttons. On a gamepad, move with the d-pad or stick and press A (on upgrade cards the first press only highlights); Start opens help and Back works the Menu / End run chip.
+- **Sound:** the speaker button in the corner, or **M**. The game remembers your choice.
 - **Leaving:** the corner button reads **Menu** in the sandbox and **End run** in a run (press it twice).
 
 ### Moves

@@ -9,6 +9,7 @@ const CONTROLS = {
     ['Hold left click / scroll up', 'reel in: the head spins faster'],
     ['Hold right click / scroll down', 'let the chain out'],
     ['Space or middle click', 'grab salvage in reach; again to throw it'],
+    ['M or the speaker button', 'sound on / off'],
     ['H, ? or Esc', 'pause and show this help'],
   ],
   touch: [
@@ -16,12 +17,14 @@ const CONTROLS = {
     ['Drag in circles', 'swing the head on the chain'],
     ['Hold Reel in / Reel out', 'shorten or lengthen the chain'],
     ['Tap Grab', 'grab salvage in reach; again to throw it'],
+    ['Tap the speaker button', 'sound on / off'],
   ],
   pad: [
     ['Left stick', 'fly'],
     ['Circle the stick', 'swing the head on the chain'],
     ['Hold RT / LT', 'reel in / let out'],
     ['A', 'grab salvage in reach; again to throw it'],
+    ['M or the speaker button', 'sound on / off'],
     ['Start', 'pause and show this help'],
     ['Back', 'menu, or press twice to end a run'],
   ],

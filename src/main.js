@@ -8,6 +8,7 @@ import { createCanvasView } from './view/canvas-view.js';
 import { createRunUi } from './ui/run-ui.js';
 import { createHelp } from './ui/help.js';
 import { createCoach } from './ui/coach.js';
+import { createMute } from './ui/mute.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -63,6 +64,7 @@ function updateGrabBtn() {
 if (touchFirst) document.body.dataset.mode = 'touch';
 
 const coach = createCoach(app);
+createMute(document.getElementById('mute-btn'));
 help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode, onToggle: () => input.release() });
 createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
 
