@@ -40,7 +40,7 @@ jobs:
       - name: Smoke test
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 > http.log 2>&1 &
-          sleep 1
+          curl -sf -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/
           BASE=http://127.0.0.1:8080/ node tools/smoke.cjs smoke-out
 
       - name: Upload smoke screenshots
