@@ -8,6 +8,7 @@ import { createWorld } from '../sim/world.js';
 import { ENEMY_TYPES } from '../sim/enemies.js';
 import { coachFinished } from './coach.js';
 import { icon, createOwned } from './upgrades.js';
+import { keepBelow } from './hud.js';
 
 const BEST_KEY = 'tugline.best.v1';
 const QUICK_KEY = 'tugline.best.quick.v1'; // ?quick=1 test runs keep their own table
@@ -97,6 +98,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   let overTimer = 0;
   let pendingCards = 0;
   let hinted = false; // the controls toast shows on the first run of a visit
+  let hintDue = false; // ...once the wave banner has left, so the two never stack
   let lastResult = null;
   const padPrev = [];
 
@@ -130,7 +132,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   }
 
   // A result or card screen still waiting to appear belongs to the world being left.
-  const dropPending = () => { overTimer = pendingCards = 0; };
+  const dropPending = () => { overTimer = pendingCards = 0; hintDue = false; };
 
   function beginRun(endless = false) {
     dropPending();
@@ -141,8 +143,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     lastResult = null;
     setGame('run');
     chip.textContent = 'End run';
-    if (!hinted && controlsHint) hud.say(controlsHint(), 5); // the sandbox has the coach instead
-    hinted = true;
+    hintDue = !hinted && !!controlsHint; // the sandbox has the coach instead
     // The 'wave' event for wave 1 was emitted inside startRun and is still in w.events.
   }
   function toSandbox() {
@@ -346,8 +347,17 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     const H = window.innerHeight;
     const m = 28;
     let used = 0;
+    // HUD pieces along the top that a pointer must not hide under, highest first.
+    const boxOf = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    const hudBoxes = ['.corner', '.coach.show', '.owned:not([hidden])', '.toast.show']
+      .map(boxOf)
+      .filter((r) => r?.height)
+      .sort((a, b) => a.top - b.top);
+    const strip = boxOf('.owned:not([hidden])');
+    let underStrip = false;
     for (const e of list) {
       const p = view.worldToScreen(e.x, e.y);
+      if (strip && p.sx > strip.left - 16 && p.sx < strip.right + 16 && p.sy > strip.top - 16 && p.sy < strip.bottom + 16) underStrip = true;
       if (p.sx > m && p.sx < W - m && p.sy > m && p.sy < H - m) continue;
       let el2 = ptrPool[used];
       if (!el2) {
@@ -361,17 +371,26 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       const dx = p.sx - cx;
       const dy = p.sy - cy;
       const k = Math.min((W / 2 - m) / Math.abs(dx || 1e-6), (H / 2 - m) / Math.abs(dy || 1e-6));
-      el2.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
+      const x = cx + dx * k;
+      let y = cy + dy * k;
+      for (const r of hudBoxes) if (x > r.left - 14 && x < r.right + 14 && y > r.top - 14 && y < r.bottom + 14) y = r.bottom + 14;
+      el2.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dy, dx)}rad)`;
       el2.dataset.type = e.type;
       el2.style.display = 'block';
     }
     for (let i = used; i < ptrPool.length; i++) ptrPool[i].style.display = 'none';
+    document.querySelector('.owned')?.classList.toggle('see-through', underStrip); // an enemy behind the strip shows through it
   }
 
   function update(dt, view) {
     if (bannerT > 0) {
+      keepBelow(banner, ['.coach.show', '.owned:not([hidden])', '.toast.show'], banner.firstChild);
       bannerT -= dt;
       if (bannerT <= 0) banner.classList.remove('show');
+    } else if (hintDue) {
+      hintDue = false;
+      hinted = true;
+      hud.say(controlsHint(), 5);
     }
     if (pendingCards > 0) {
       pendingCards -= dt;

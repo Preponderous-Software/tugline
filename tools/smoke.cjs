@@ -43,6 +43,21 @@ async function open(browser, url, ctxOpts) {
 
 const stats = (page) => page.evaluate(() => ({ ...window.__tugline.world.stats, len: window.__tugline.world.len, ship: { x: window.__tugline.world.ship.x, y: window.__tugline.world.ship.y }, mode: window.__tugline.mode, view: window.__tugline.view, fps: window.__tugline.fps() }));
 
+/**
+ * Presses End run twice from inside the page. The second press has to land within 3 s of the first,
+ * which two driver round trips can miss on a loaded machine. Returns what showed in between.
+ */
+const endRun = (page) =>
+  page.evaluate(async () => {
+    const chip = document.getElementById('menu-btn');
+    chip.click();
+    const text = chip.textContent;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const phase = window.__tugline.world.run.phase;
+    chip.click();
+    return { text, phase };
+  });
+
 /** Leave the start screen for the sandbox with a real click or tap. */
 async function enterSandbox(page, tap = false) {
   await page.waitForSelector('#start-sandbox', { state: 'visible' });
@@ -475,11 +490,8 @@ async function grabFlow(page, label, shot) {
     });
     await circleMouse(page, 1.5);
     await snap(page, { path: path.join(OUT, 'run-enemies-3d.png') });
-    await page.click('#menu-btn');
-    await page.waitForTimeout(150);
-    const asked = await page.evaluate(() => ({ text: document.getElementById('menu-btn').textContent, phase: window.__tugline.world.run.phase }));
+    const asked = await endRun(page);
     check('run: one click on End run asks first and keeps the run going', /again/.test(asked.text) && asked.phase !== 'over', JSON.stringify(asked));
-    await page.click('#menu-btn');
     await page.waitForSelector('.run-over:not([hidden])', { timeout: 15000 }).catch(() => {});
     r = await runState(page);
     const overText = (await page.isVisible('.run-over')) ? await page.textContent('.run-over') : '';
@@ -528,8 +540,7 @@ async function grabFlow(page, label, shot) {
     const banner = await page.textContent('.run-banner b');
     const r = await state();
     check('endless: key 2 starts an endless run', r.game === 'run' && r.endless && r.wave === 1 && banner === 'Wave 1', `${JSON.stringify(r)} ${banner}`);
-    await page.click('#menu-btn');
-    await page.click('#menu-btn');
+    await endRun(page);
     await page.waitForSelector('.run-over', { state: 'visible', timeout: 30000 });
     const over = await page.textContent('.run-over');
     const saved = await page.evaluate(() => [JSON.parse(localStorage.getItem('tugline.best.endless.quick.v1') || '[]').length, localStorage.getItem('tugline.best.quick.v1')]);
