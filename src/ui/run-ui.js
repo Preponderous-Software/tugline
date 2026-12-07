@@ -129,7 +129,11 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     bannerT = seconds;
   }
 
+  // A result or card screen still waiting to appear belongs to the world being left.
+  const dropPending = () => { overTimer = pendingCards = 0; };
+
   function beginRun(endless = false) {
+    dropPending();
     const w = createWorld();
     startRun(w, createRun(seed(), { quick, endless }));
     setWorld(w);
@@ -142,6 +146,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     // The 'wave' event for wave 1 was emitted inside startRun and is still in w.events.
   }
   function toSandbox() {
+    dropPending();
     setWorld(sandboxWorld());
     start.hidden = over.hidden = cards.hidden = true;
     banner.classList.remove('show');
@@ -150,6 +155,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     hud.say('Sandbox: swing at the hulks and the sparring post.', 2.5);
   }
   function toMenu() {
+    dropPending();
     setWorld(sandboxWorld());
     cards.hidden = over.hidden = true;
     banner.classList.remove('show');

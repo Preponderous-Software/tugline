@@ -29,7 +29,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Build
-        run: mkdir -p dist && cp -r index.html styles.css LICENSE src vendor dist/
+        run: mkdir -p dist && cp -r index.html styles.css LICENSE src vendor dist/ && cp docs/run.jpg dist/social.jpg
 
       - name: Write the deploy version
         run: echo "$(node -p "require('./package.json').version")+g$(git rev-parse --short=7 HEAD)" > "$RUNNER_TEMP/arcade-version.txt"

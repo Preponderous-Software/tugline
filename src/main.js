@@ -80,7 +80,7 @@ runUi = createRunUi(app, {
   getWorld: () => world,
   setWorld: (w) => {
     world = w;
-    fx.trail.length = 0;
+    Object.assign(fx, createFx()); // no sparks, rings or shake from the old world
   },
   sandboxWorld,
   hud,

@@ -29,7 +29,7 @@ The start screen offers **Start run** (key **1**), **Endless** (**2**) and **San
 | Gamepad | Left stick | RT | LT | A |
 
 - **Help and pause:** **H**, **?** or **Esc**, or the **?** button in the corner. Press again to carry on. A run also pauses when the window loses focus.
-- **Menus:** click, tap or press the number shown. On a gamepad, move with the d-pad or stick and press A.
+- **Menus:** click, tap or press the number shown. Arrow keys also move between menu buttons. On a gamepad, move with the d-pad or stick and press A (on upgrade cards the first press only highlights); Start opens help and Back works the Menu / End run chip.
 - **Leaving:** the corner button reads **Menu** in the sandbox and **End run** in a run (press it twice).
 
 ### Moves
@@ -51,7 +51,7 @@ A run is 8 waves in the debris belt, then a boss.
   - **Turret buoy:** heavy and slow. It keeps its distance and fires slugs. Bat a slug with your head and it hurts the enemy it hits.
   - **Mine:** drifts toward you and blows up on contact. Tap it gently and it flies off armed, to blow up on an enemy it hits.
   - **The Breaker (boss):** a big rival tug with a 1.4 kg head and 500 hp. At half health it calls for help: two skiffs and a mine.
-- **Upgrades:** after each wave, pick 1 of 3. Each changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow.
+- **Upgrades:** after each wave, pick 1 of 3. Each changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. A small strip in the top left shows what you own; tap one to read it.
 - **Health:** the hull has 150 hp and doesn't regenerate. You get 35 hp back with each upgrade. The ring around the tug is your health.
 - **Score** is the damage you deal times a hit-speed multiplier: 1× up to 10 m/s closing speed, rising to 3× at 30 m/s. Knocking one enemy into another, batted slugs and mines also score.
 - **Endless:** waves never stop. They start small, reach the normal run's size around wave 8, and a Breaker arrives every 5th wave. Later waves have tougher hulls and harder hits, at most 12 enemies are out at once, and once upgrades run short you're also offered an Overhaul (full hull).

@@ -56,7 +56,7 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
 - `src/game/run.js`: waves, upgrades, seeds and the score table, as pure logic. A run plugs into the world through `world.plugins`, which is empty in the sandbox.
 - `src/view/`: two views of the same flat world, `three-view.js` (the world lies on the y = 0 plane) and `canvas-view.js`, plus `run-2d.js` and `run-3d.js` for the enemies.
 - `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
-- `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`) and the run screens (`run-ui.js`, `run-ui.css`).
+- `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`), the owned-upgrades strip (`upgrades.js`) and the run screens (`run-ui.js`, `run-ui.css`).
 - `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
 
 ## Starting numbers (ship radius = 1 m)
