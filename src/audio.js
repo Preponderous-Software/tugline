@@ -2,6 +2,40 @@
 let ctx = null;
 let master = null;
 
+const VOLUME = 0.5;
+const MUTE_KEY = 'tugline.muted.v1';
+let muted = false;
+try {
+  muted = localStorage.getItem(MUTE_KEY) === '1';
+} catch {
+  /* no storage: sound starts on */
+}
+
+export const isMuted = () => muted;
+
+export function setMuted(on) {
+  muted = !!on;
+  if (master) master.gain.value = muted ? 0 : VOLUME;
+  try {
+    localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch {
+    /* private mode: the choice lasts for this visit */
+  }
+}
+
+// Clanks arrive in bunches; beyond a few at once they only add noise. Other sounds are never limited.
+const CLANK_MAX = 3;
+const CLANK_WINDOW = 0.1; // seconds
+const clanks = [];
+
+/** Whether a clank starting at `now` may play, given those already started (kept in `recent`). */
+export function allowClank(recent, now) {
+  while (recent.length && now - recent[0] >= CLANK_WINDOW) recent.shift();
+  if (recent.length >= CLANK_MAX) return false;
+  recent.push(now);
+  return true;
+}
+
 /** Browsers leave a context suspended (iOS: 'interrupted') after a call, a screen lock or a refused start. */
 function resume() {
   if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume()?.catch(() => {});
@@ -13,7 +47,7 @@ export function unlockAudio() {
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = 0.5;
+  master.gain.value = muted ? 0 : VOLUME;
   master.connect(ctx.destination);
   // The caller unlocks only once, so keep trying from here. A touch counts as a user
   // gesture on release rather than on press, hence pointerup and touchend.
@@ -75,7 +109,7 @@ export function playEvent(e) {
       noiseBurst(0.15, 0.3, 900);
       break;
     case 'clank':
-      tone('triangle', 600 + e.vn * 20, 400, 0.08, 0.08);
+      if (allowClank(clanks, ctx.currentTime)) tone('triangle', 600 + e.vn * 20, 400, 0.08, 0.08);
       break;
     case 'grab':
     case 'latch':

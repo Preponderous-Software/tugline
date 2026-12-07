@@ -77,4 +77,3 @@ These are starting points to tune by feel. The squared-speed-above-a-threshold s
 
 `.github/workflows/arcade.yml` publishes to the live site after CI passes on `main`. Only `index.html`, `styles.css`, `LICENSE`, `src/` and `vendor/` are uploaded. The deployed version is the `package.json` version plus the commit.
 
-`tools/play-tugline.bat` is an optional Windows launcher for a clone kept in WSL; set `TL_SRC` to the clone's folder.
