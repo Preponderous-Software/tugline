@@ -163,3 +163,14 @@ test('changing link count rebuilds the chain', () => {
   applyParam(w, 'headMass', 1.2);
   assert.equal(w.head.m, 1.2);
 });
+
+test("the tug's hit grace counts down per substep and still lasts its stated time", () => {
+  const w = emptyArena();
+  w.ship.cool = 0.25;
+  let ticks = 0;
+  while (w.ship.cool > 1e-9) {
+    step(w, { ox: 0, oy: 0 }, dt);
+    ticks++;
+  }
+  assert.equal(ticks, Math.round(0.25 / dt));
+});
