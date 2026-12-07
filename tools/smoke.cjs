@@ -93,6 +93,30 @@ const touchCircleOffset = (page, a) =>
     return { x: ox * 25, y: oy * 25 };
   }, a);
 
+/**
+ * Test fixture: put the run on its last wave with nothing left to fight, so the game itself declares
+ * the victory, then wait for the results screen.
+ */
+async function winRun(page) {
+  await page.evaluate(() => {
+    const w = window.__tugline.world;
+    w.run.wave = w.run.waves;
+    w.run.phase = 'fight';
+    w.run.queue = [];
+    for (const e of w.enemies) e.dead = true;
+  });
+  await page.waitForSelector('#keep-going', { state: 'visible', timeout: 30000 });
+}
+
+const afterKeepGoing = (page) =>
+  page.evaluate(() => {
+    const w = window.__tugline.world;
+    const r = w.run;
+    const shown = (s) => !!document.querySelector(s)?.getClientRects().length;
+    return { game: document.body.dataset.game, screen: document.body.dataset.screen, continued: !!r?.continued, endless: !!r?.endless, wave: r?.wave, phase: r?.phase, score: w.score, over: shown('.run-over'), cards: shown('.run-cards'), owned: document.querySelectorAll('.owned:not([hidden]) button').length, chip: document.getElementById('menu-btn').textContent };
+  });
+const carriedOn = (s) => s.game === 'run' && s.screen === '' && s.continued && s.endless && s.wave === 10 && s.phase === 'fight' && !s.over && !s.cards && s.chip === 'End run';
+
 /** Wait for cards to be armed, then return the centre of card i. */
 async function cardCentre(page, i) {
   await page.waitForSelector('.run-cards.armed .card', { state: 'visible', timeout: 30000 });
@@ -255,7 +279,7 @@ async function grabFlow(page, label, shot) {
 
   // 1. Desktop, 3D by default, mouse.
   {
-    const { ctx, page, errors } = await open(browser, BASE, { viewport: { width: 1280, height: 720 } });
+    const { ctx, page, errors } = await open(browser, BASE + '?tune=1', { viewport: { width: 1280, height: 720 } });
     check('desktop: start screen offers a run and the sandbox', (await page.isVisible('#start-run')) && (await page.isVisible('#start-sandbox')));
     const startText = await page.textContent('.run-start');
     check('desktop: start screen points newcomers at the sandbox and at help', /New\? Start here/.test(startText) && /Press H/.test(startText), startText.slice(0, 160));
@@ -352,7 +376,7 @@ async function grabFlow(page, label, shot) {
 
   // 3. Phone: real touch drags through CDP, reel buttons tapped.
   {
-    const { ctx, page, errors } = await open(browser, BASE, { ...devices['iPhone 13'] });
+    const { ctx, page, errors } = await open(browser, BASE + '?tune=1', { ...devices['iPhone 13'] });
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
     const vw = page.viewportSize();
@@ -616,6 +640,105 @@ async function grabFlow(page, label, shot) {
       check('phone run: tapping a card takes the upgrade', r.wave === 2 && r.picks.length === 1, JSON.stringify(r));
     }
     check('phone run: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 7. Sound switch, and Tune hidden from players.
+  {
+    const { ctx, page, errors } = await open(browser, BASE, { viewport: { width: 1280, height: 720 } });
+    const pressed = () => page.getAttribute('#mute-btn', 'aria-pressed');
+    check('sound: on by default, with the switch on the start screen', (await page.isVisible('#mute-btn')) && (await pressed()) === 'false');
+    await page.click('#mute-btn');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.body.dataset.ready === '1');
+    check('sound: muted by click, remembered after a reload', (await pressed()) === 'true');
+    await snap(page, { path: path.join(OUT, 'mute-menu-desktop.png') });
+    await enterSandbox(page);
+    await page.keyboard.press('m');
+    const on = await pressed();
+    await page.keyboard.press('Control+m');
+    check('sound: M switches it during play, Ctrl+M does not', on === 'false' && (await pressed()) === 'false', `${on} then ${await pressed()}`);
+    await page.keyboard.press('h');
+    check('sound: How to play mentions it', /sound on \/ off/.test(await page.textContent('.help')));
+    await page.keyboard.press('h');
+
+    await page.evaluate(() => localStorage.setItem('tugline.tune.v1', '{"headMass":1.2}'));
+    const tuned = async (url) => {
+      await page.goto(url, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.body.dataset.ready === '1');
+      await enterSandbox(page);
+      return page.evaluate(() => ({ chip: !!document.getElementById('tune-btn').getClientRects().length, mass: window.__tugline.world.p.headMass, saved: localStorage.getItem('tugline.tune.v1') }));
+    };
+    const plain = await tuned(BASE);
+    check('tune: no chip or panel without ?tune, saved values unused but kept', !plain.chip && plain.mass === 0.6 && /1\.2/.test(plain.saved) && (await page.locator('.tune').count()) === 0, JSON.stringify(plain));
+    await snap(page, { path: path.join(OUT, 'sandbox-desktop-chips.png') });
+    const dev = await tuned(BASE + '?tune=1');
+    check('tune: ?tune shows the chip and applies the saved values', dev.chip && dev.mass === 1.2, JSON.stringify(dev));
+    check('sound and tune: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 8. Keep going after a victory: by key and gamepad on desktop.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke-keep', { viewport: { width: 1280, height: 720 } });
+    const tables = () => page.evaluate(() => ['tugline.best.quick.v1', 'tugline.best.endless.quick.v1'].map((k) => JSON.parse(localStorage.getItem(k) || '[]')));
+    await page.keyboard.press('1');
+    await page.evaluate(() => {
+      const w = window.__tugline.world;
+      w.run.queue = [];
+      for (const e of w.enemies) e.dead = true;
+    });
+    await cardCentre(page, 0);
+    await page.keyboard.press('1');
+    await winRun(page);
+    await snap(page, { path: path.join(OUT, 'victory-desktop.png') });
+    await page.keyboard.press('1');
+    await page.waitForTimeout(400);
+    let s = await afterKeepGoing(page);
+    check('keep going: key 1 on the victory screen carries on in Endless with the upgrades', carriedOn(s) && s.owned === 1, JSON.stringify(s));
+    check('keep going: the wave banner shows', await page.isVisible('.run-banner.show'));
+    await snap(page, { path: path.join(OUT, 'keep-going-desktop.png') });
+    await endRun(page);
+    await page.waitForSelector('.run-over', { state: 'visible', timeout: 30000 });
+    const [normal, endless] = await tables();
+    check('keep going: the win stays in the normal table, the continuation goes in the Endless one', normal.length === 1 && normal[0].won && endless.length === 1 && endless[0].wave === 10 && !endless[0].won && !(await page.isVisible('#keep-going')), JSON.stringify({ normal, endless }));
+    await page.keyboard.press('1');
+    await page.waitForTimeout(300);
+    s = await afterKeepGoing(page);
+    check('keep going: Run again afterwards starts a normal run', s.game === 'run' && !s.endless && s.wave === 1, JSON.stringify(s));
+    await winRun(page);
+    // Gamepad: a stand-in pad whose A button is pressed once.
+    await page.evaluate(() => {
+      window.__a = false;
+      navigator.getGamepads = () => [{ connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 0 && window.__a, value: 0 })) }];
+    });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window.__a = true));
+    await page.waitForFunction(() => window.__tugline.world.run?.continued, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    s = await afterKeepGoing(page);
+    check('keep going: gamepad A presses it', carriedOn(s), JSON.stringify(s));
+    check('keep going: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 8b. Keep going and the sound switch by touch.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=phone-keep', { ...devices['iPhone 13'] });
+    await page.tap('#mute-btn');
+    const box = await page.locator('#mute-btn').boundingBox();
+    check('phone: the sound switch works by tap and is a 44 px target', (await page.getAttribute('#mute-btn', 'aria-pressed')) === 'true' && box.width >= 44 && box.height >= 44, `${box.width}x${box.height}`);
+    await snap(page, { path: path.join(OUT, 'mute-menu-phone.png') });
+    await page.tap('#start-run');
+    await snap(page, { path: path.join(OUT, 'mute-run-phone.png') });
+    await winRun(page);
+    await snap(page, { path: path.join(OUT, 'victory-phone.png') });
+    await page.tap('#keep-going');
+    await page.waitForTimeout(400);
+    const s = await afterKeepGoing(page);
+    check('phone: tapping Keep going carries on', carriedOn(s), JSON.stringify(s));
+    await snap(page, { path: path.join(OUT, 'keep-going-phone.png') });
+    check('phone keep going: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
 

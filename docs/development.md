@@ -18,6 +18,9 @@ URL parameters:
 | `?view=2d` / `?view=3d` | Start in that view |
 | `?seed=anything` | Set the run's seed instead of today's date |
 | `?quick=1` | Every wave is a single weak enemy. Scores go in separate tables. |
+| `?tune=1` | Show the Tune chip and panel |
+
+The Tune panel has live sliders for the physics, including the gravity well's pull (0 switches it off). **Copy values** puts them on the clipboard as JSON. The values are saved in the browser and applied to the sandbox, but only while `?tune` is in the URL; without it they stay stored and unused. A run always starts from the standard numbers.
 
 `demo.html` is an autopilot demo with an fps readout, for checking a real GPU.
 
@@ -33,11 +36,13 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 
 `tools/smoke.cjs` drives real input against the running game:
 
-- **Desktop:** mouse circles that must land hits, reeling with left and right click, a Tune slider that must change the physics, the 2D/3D switch and that it's remembered.
+- **Desktop:** mouse circles that must land hits, reeling with left and right click, a Tune slider that must change the physics (with `?tune`), the 2D/3D switch and that it's remembered.
+- **Sound and Tune:** mute by chip and by M, remembered across a reload; no Tune chip without `?tune`, and saved Tune values unused but kept.
 - **Grab, in both views:** fly to salvage, grab it, swing and throw it, throw the head, and reel until it re-latches.
 - **2D view:** three.js must never be requested.
 - **iPhone 13 emulation:** touch drags sent through Chrome DevTools, the reel buttons and Grab.
 - **Runs and Endless** (with `?quick=1`): start by click, key and touch tap, clear waves, pick upgrades, end a run and check the best table, then go back to the sandbox.
+- **Keep going:** a fixture wins a quick run; carry on by key, gamepad and touch, and check which table each result lands in.
 
 It doesn't measure frame rate on a real device: headless runs use software GL.
 
@@ -75,5 +80,5 @@ These are starting points to tune by feel. The squared-speed-above-a-threshold s
 
 ## Deploying
 
-`.github/workflows/arcade.yml` publishes to the live site after CI passes on `main`. Only `index.html`, `styles.css`, `LICENSE`, `src/` and `vendor/` are uploaded. The deployed version is the `package.json` version plus the commit.
+`.github/workflows/arcade.yml` publishes to the live site after CI passes on `main`. Only `index.html`, `styles.css`, `LICENSE`, `src/`, `vendor/` and `social.jpg` (the link preview image, copied from `docs/run.jpg`) are uploaded. The deployed version is the `package.json` version plus the commit.
 
