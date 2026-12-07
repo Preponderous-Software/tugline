@@ -2,17 +2,25 @@
 let ctx = null;
 let master = null;
 
+/** Browsers leave a context suspended (iOS: 'interrupted') after a call, a screen lock or a refused start. */
+function resume() {
+  if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume()?.catch(() => {});
+}
+
 export function unlockAudio() {
-  if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume();
-    return;
-  }
+  if (ctx) return resume();
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain();
   master.gain.value = 0.5;
   master.connect(ctx.destination);
+  // The caller unlocks only once, so keep trying from here. A touch counts as a user
+  // gesture on release rather than on press, hence pointerup and touchend.
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+    window.addEventListener(type, resume, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && resume());
 }
 
 function noiseBurst(dur, gain, freq) {

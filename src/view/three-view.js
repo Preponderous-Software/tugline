@@ -57,9 +57,20 @@ function makeSwirlTexture() {
   return t;
 }
 
+/** Free the GPU side of everything under `root`: geometries, materials, textures, instance buffers. */
+function disposeTree(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) {
+      m?.map?.dispose();
+      m?.dispose();
+    }
+    if (o.isInstancedMesh) o.dispose();
+  });
+}
+
 export function createThreeView(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
@@ -112,7 +123,10 @@ export function createThreeView(container) {
   // Arena: a faint polar grid and a ring of beacons.
   let arenaGroup = null;
   function buildArena(R) {
-    if (arenaGroup) scene.remove(arenaGroup);
+    if (arenaGroup) {
+      scene.remove(arenaGroup);
+      disposeTree(arenaGroup);
+    }
     arenaGroup = new THREE.Group();
     const grid = new THREE.PolarGridHelper(R, 16, 6, 96, 0x2a2620, 0x1a1814);
     grid.position.y = -1.2;
@@ -517,7 +531,10 @@ export function createThreeView(container) {
   let h = 1;
   let yaw = 0;
 
+  let dpr = 0;
   function resize() {
+    dpr = window.devicePixelRatio || 1;
+    renderer.setPixelRatio(Math.min(dpr, 2)); // on every resize: zoom and monitor moves change it
     w = container.clientWidth || window.innerWidth;
     h = container.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
@@ -542,6 +559,7 @@ export function createThreeView(container) {
   resize();
 
   function render(world, fx, dt) {
+    if ((window.devicePixelRatio || 1) !== dpr) resize(); // a move between screens may fire no resize event
     if (world.p.arenaRadius !== arenaR) {
       arenaR = world.p.arenaRadius;
       buildArena(arenaR);
@@ -632,6 +650,8 @@ export function createThreeView(container) {
     }
 
     // GRAB HOOK: debris, and a ring on whatever the head could grab right now.
+    // As with hulks, first hide what an earlier world left behind.
+    for (const g of salvage.values()) g.visible = false;
     for (const d of world.debris || []) {
       const g = debrisMesh(d);
       g.visible = !d.gone;
@@ -662,23 +682,25 @@ export function createThreeView(container) {
     runMeshes.update(world, fx, dt); // run mode only; no-op in the sandbox
 
     // Sparks.
+    // Only live sparks are drawn; with none, nothing is drawn or uploaded.
     const sp = fx.sparks;
-    for (let i = 0; i < MAX_SPARKS; i++) {
+    const live = Math.min(sp.length, MAX_SPARKS);
+    for (let i = 0; i < live; i++) {
       const p = sp[i];
-      if (p) {
-        const f = p.life / p.max;
-        sparkPos[i * 3] = p.x;
-        sparkPos[i * 3 + 1] = 0.4;
-        sparkPos[i * 3 + 2] = p.y;
-        sparkCol[i * 3] = f * (p.hot ? 1 : 0.5);
-        sparkCol[i * 3 + 1] = f * (p.hot ? 0.6 : 0.85);
-        sparkCol[i * 3 + 2] = f * (p.hot ? 0.2 : 1);
-      } else {
-        sparkPos[i * 3 + 1] = -999;
-      }
+      const f = p.life / p.max;
+      sparkPos[i * 3] = p.x;
+      sparkPos[i * 3 + 1] = 0.4;
+      sparkPos[i * 3 + 2] = p.y;
+      sparkCol[i * 3] = f * (p.hot ? 1 : 0.5);
+      sparkCol[i * 3 + 1] = f * (p.hot ? 0.6 : 0.85);
+      sparkCol[i * 3 + 2] = f * (p.hot ? 0.2 : 1);
     }
-    sparkGeo.attributes.position.needsUpdate = true;
-    sparkGeo.attributes.color.needsUpdate = true;
+    sparkGeo.setDrawRange(0, live);
+    sparks.visible = live > 0;
+    if (live > 0) {
+      sparkGeo.attributes.position.needsUpdate = true;
+      sparkGeo.attributes.color.needsUpdate = true;
+    }
 
     while (ringPool.length < fx.rings.length) {
       const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
@@ -686,16 +708,17 @@ export function createThreeView(container) {
       scene.add(m);
       ringPool.push(m);
     }
-    ringPool.forEach((m, i) => {
+    for (let i = 0; i < ringPool.length; i++) {
+      const m = ringPool[i];
       const r = fx.rings[i];
       m.visible = !!r;
-      if (!r) return;
+      if (!r) continue;
       const t = 1 - r.life / r.max;
       m.position.set(r.x, 0.35, r.y);
       m.scale.setScalar(0.3 + r.size * t);
       m.material.color.setHex(r.color === 'cool' ? COOL : ORANGE);
       m.material.opacity = 1 - t;
-    });
+    }
 
     renderWells(world, dt);
     updateChunks(fx.chunks);
@@ -839,7 +862,13 @@ export function createThreeView(container) {
   }
 
   function dispose() {
+    disposeTree(scene);
+    // Swapped on and off the head ring, so they may not be in the scene right now.
+    coolRim.dispose();
+    coolRimDim.dispose();
+    dark.dispose();
     renderer.dispose();
+    renderer.forceContextLoss(); // every 2D/3D switch makes a new context, and browsers cap them
     renderer.domElement.remove();
   }
 
