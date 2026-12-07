@@ -1,6 +1,7 @@
 // A wave run: about 8 waves of escalating enemies spawning at the arena edge, then a boss.
 // Between waves the player picks 1 of 3 upgrades that change the physics.
 // Endless runs use the same loop, but the waves are generated and keep growing until the tug is lost.
+// A won run can carry on as an endless one (continueEndless).
 // Pure logic (no DOM, no Math.random): the seed decides spawn spots and upgrade offers.
 import { applyParam, kit } from '../sim/world.js';
 import { installEnemies, spawnEnemy, addTwinHead } from '../sim/enemies.js';
@@ -329,6 +330,32 @@ export function pickUpgrade(w, i) {
   kit.emit(w, { type: 'upgrade', id: up.id });
   beginWave(w, run, run.wave + 1);
   return up;
+}
+
+/**
+ * "Keep going" after a victory: the same world carries on as an endless run, with the same tug,
+ * upgrades and score, healed as by an upgrade pick, from the next wave number. w.run is replaced
+ * by a new run object (endless: true, continued: true); the won run is left untouched, so its
+ * result stays as recorded and the new one belongs to the endless table.
+ * Emits the 'wave' event. Returns the new run, or null if w.run is not a won run.
+ */
+export function continueEndless(w) {
+  const won = w.run;
+  if (won?.result !== 'victory') return null;
+  const run = {
+    ...createRun(won.seed, { endless: true, quick: won.quick }),
+    continued: true,
+    picks: [...won.picks],
+    counts: { ...won.counts },
+    time: won.time,
+    spawnRng: won.spawnRng,
+  };
+  w.run = run;
+  w.scoreLocked = false;
+  w.shots = []; // slugs left over from the won fight
+  w.ship.hp = Math.min(w.p.shipHp, w.ship.hp + HEAL_BETWEEN_WAVES);
+  beginWave(w, run, won.wave + 1);
+  return run;
 }
 
 /** Quit early: counts as a loss. */

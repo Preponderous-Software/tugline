@@ -4,6 +4,7 @@
 // Pure simulation: no DOM and no Math.random. Installed as a world plugin by src/game/run.js.
 import { kit, velocity } from './world.js';
 import { impactDamage, hitstopMs, thrustForce } from './rules.js';
+import { burst } from './debris.js';
 
 const { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit } = kit;
 
@@ -87,7 +88,7 @@ export function spawnEnemy(w, type, x, y, { hpMul = 1 } = {}) {
   return e;
 }
 
-export const enemyPlugin = { tick: tickEnemies, substep: substepEnemies };
+export const enemyPlugin = { tick: tickEnemies, substep: substepEnemies, burst: burstEnemies };
 
 /** Once per tick: AI decisions, firing, timers, clean-up. */
 export function tickEnemies(w, dt) {
@@ -240,6 +241,8 @@ function setVel(b, vx, vy, h) {
 function hurtShip(w, dmg) {
   const ship = w.ship;
   if (dmg <= 0 || ship.cool > 0 || ship.hp <= 0) return;
+  // Nothing hurts the tug while the upgrade cards are up, or once the run is won.
+  if (w.run?.phase === 'pick' || w.run?.result === 'victory') return;
   ship.cool = 0.6; // longer grace than the sandbox's 0.25 s: enemies come in packs
   dmg *= w.dmgMul ?? 1; // late endless waves hit harder
   ship.hp = Math.max(0, ship.hp - dmg);
@@ -301,6 +304,47 @@ function explode(w, m, credit) {
     const nx = (e.x - m.x) / (d || 1);
     const ny = (e.y - m.y) / (d || 1);
     damageEnemy(w, e, T.blastDmg * 1.5 * Math.max(0.2, 1 - d / (T.blast + e.r)), { vn: 12, nx, ny, credit: credit || m.batted > 0 });
+  }
+}
+
+/** Thrown salvage against enemy hulls: the same rule as against sandbox hulks (debris.js). */
+function collideThrown(w, h, live) {
+  const p = w.p;
+  for (const a of w.debris) {
+    if (a.thrown <= 0 || a.held || a.gone) continue; // drifting salvage passes by
+    for (const e of live) {
+      if (e.dead) continue;
+      const n = contact(a, e);
+      if (!n) continue;
+      const vn = resolve(a, e, n, h, 0.4);
+      if (vn <= 0 || a.cool > 0) continue;
+      a.cool = 0.08;
+      const x = a.x + n.nx * a.r;
+      const y = a.y + n.ny * a.r;
+      const dmg = impactDamage(a.m, vn, p);
+      if (dmg > 0) damageEnemy(w, e, dmg, { vn, x, y, nx: n.nx, ny: n.ny, h });
+      else if (vn > 2) emit(w, { type: 'clank', x, y, vn });
+      if (a.kind === 'tank' && vn > p.tankBurstV) {
+        burst(w, a, h);
+        break;
+      }
+    }
+  }
+}
+
+/** Splash from a burst fuel tank (plugin hook called by debris.js). */
+function burstEnemies(w, tank, h) {
+  const p = w.p;
+  for (const e of w.enemies) {
+    if (e.dead) continue;
+    const dx = e.x - tank.x;
+    const dy = e.y - tank.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const reach = p.tankBurstR + e.r;
+    if (dist > reach) continue;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    damageEnemy(w, e, p.tankBurstDmg * (1 - (0.5 * dist) / reach), { x: e.x - nx * e.r, y: e.y - ny * e.r, nx, ny, h });
   }
 }
 
@@ -370,6 +414,8 @@ function collideRun(w, h, live) {
       }
     }
   }
+
+  collideThrown(w, h, live);
 
   // Enemies collide with each other. A hull knocked by the player does collateral damage.
   for (let i = 0; i < live.length; i++) {

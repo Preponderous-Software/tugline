@@ -50,7 +50,7 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
   - The chain is a set of max-length position constraints, so it can go slack. The tug, links and head all have mass, so the head pulls the tug as hard as the tug pulls the head.
   - It runs at a fixed 120 Hz, split into 6 substeps with 2 constraint passes each.
   - `world.js` is the step function; `rules.js` has steering, damage and hitstop; `params.js` has the tuning values and the Tune sliders.
-  - `debris.js`, `grab.js` and `phys.js`: salvage, the grab/throw/recall rules and shared helpers (including the swept-circle test that stops a free head or thrown salvage tunnelling through a hulk). `world.js` calls into them at the points marked `GRAB HOOK`.
+  - `debris.js`, `grab.js` and `phys.js`: salvage, the grab/throw/recall rules and shared helpers (including the swept-circle test that stops a free head or thrown salvage tunnelling through a hulk or enemy). `world.js` calls into them at the points marked `GRAB HOOK`.
   - `gravity.js`: the gravity well, a softened inverse square with a cap.
   - `enemies.js`: enemy bodies, AI and contacts.
 - `src/game/run.js`: waves, upgrades, seeds and the score table, as pure logic. A run plugs into the world through `world.plugins`, which is empty in the sandbox.

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
-import { installEnemies, spawnEnemy, damageEnemy, hitMultiplier, ENEMY_TYPES, addTwinHead } from '../src/sim/enemies.js';
+import { impactDamage } from '../src/sim/rules.js';
+import { installEnemies, spawnEnemy, damageEnemy, hitMultiplier, ENEMY_TYPES, addTwinHead, substepEnemies } from '../src/sim/enemies.js';
 
 const dt = 1 / DEFAULTS.hz;
 const h = dt / DEFAULTS.substeps;
@@ -170,4 +171,98 @@ test('the sandbox is untouched: no plugins, no enemies', () => {
   const w = createWorld();
   assert.deepEqual(w.plugins, []);
   assert.equal(w.enemies, undefined);
+});
+
+/** Launch a piece of salvage of `kind` at `e` from its right, as if just thrown. */
+const throwAt = (w, kind, e, speed, thrown = 1.5) => {
+  const d = w.debris.find((x) => x.kind === kind);
+  d.x = e.x + e.r + d.r - 0.005; // just touching
+  d.y = e.y;
+  d.px = d.x + speed * h;
+  d.py = d.y;
+  d.thrown = thrown;
+  return d;
+};
+const target = (type = 'turret') => {
+  const w = runWorld();
+  const e = spawnEnemy(w, type, 12, -14);
+  e.stun = 99; // hold still
+  w.events.length = 0;
+  return { w, e };
+};
+
+test('thrown salvage damages an enemy with its own mass, and scores', () => {
+  const dealt = {};
+  for (const kind of ['plate', 'sat']) {
+    const { w, e } = target();
+    const d = throwAt(w, kind, e, 14);
+    substepEnemies(w, h);
+    const hit = w.events.find((ev) => ev.type === 'hit' && ev.id === e.id);
+    assert.ok(hit, `${kind}: no hit`);
+    assert.ok(Math.abs(hit.dmg - impactDamage(d.m, hit.vn, w.p)) < 1e-9);
+    assert.equal(w.score, Math.round(hit.dmg * hitMultiplier(hit.vn)));
+    assert.equal(w.stats.hits, 1);
+    dealt[kind] = hit.dmg;
+  }
+  assert.ok(dealt.sat > dealt.plate * 3);
+});
+
+test('a thrown piece can kill, and the kill counts', () => {
+  const { w, e } = target('skiff');
+  throwAt(w, 'sat', e, 18);
+  run(w, { ox: 0, oy: 0 }, 0.02);
+  assert.ok(e.dead);
+  assert.equal(w.kills, 1);
+  assert.ok(w.score > 0);
+});
+
+test('drifting salvage does not damage enemies', () => {
+  const { w, e } = target();
+  throwAt(w, 'sat', e, 18, 0);
+  run(w, { ox: 0, oy: 0 }, 0.05);
+  assert.equal(e.hp, e.maxHp);
+  assert.equal(w.score, 0);
+});
+
+test('a fuel tank thrown hard bursts on an enemy and splashes its neighbours', () => {
+  const { w, e } = target();
+  const near = spawnEnemy(w, 'turret', e.x - 2.4, e.y);
+  const far = spawnEnemy(w, 'turret', e.x - 12, e.y);
+  near.stun = far.stun = 99;
+  const tank = throwAt(w, 'tank', e, 22);
+  run(w, { ox: 0, oy: 0 }, 0.02);
+  assert.ok(tank.gone > 0, 'did not burst');
+  assert.equal(w.stats.bursts, 1);
+  assert.ok(near.hp < near.maxHp, 'no splash');
+  assert.equal(far.hp, far.maxHp);
+  assert.ok(e.maxHp - e.hp > near.maxHp - near.hp, 'direct hit plus splash');
+});
+
+test('a slower tank hits without bursting', () => {
+  const { w, e } = target();
+  const tank = throwAt(w, 'tank', e, 12);
+  run(w, { ox: 0, oy: 0 }, 0.02);
+  assert.equal(tank.gone, 0);
+  assert.ok(e.hp < e.maxHp);
+});
+
+test('very fast thrown salvage does not tunnel through an enemy', () => {
+  const { w, e } = target('skiff');
+  const d = throwAt(w, 'plate', e, 3000); // 4 m per substep, past both bodies in one go
+  d.x += 1;
+  d.px += 1;
+  step(w, { ox: 0, oy: 0 }, dt);
+  assert.ok(w.events.some((ev) => ev.type === 'hit' && ev.id === e.id), 'tunnelled');
+});
+
+test('a very fast thrown head does not tunnel through an enemy', () => {
+  const { w, e } = target('skiff');
+  w.grab.free = true;
+  const hd = w.head;
+  hd.x = e.x + e.r + hd.r + 1;
+  hd.y = e.y;
+  hd.px = hd.x + 3000 * h;
+  hd.py = hd.y;
+  step(w, { ox: 0, oy: 0 }, dt);
+  assert.ok(w.events.some((ev) => ev.type === 'hit' && ev.id === e.id), 'tunnelled');
 });

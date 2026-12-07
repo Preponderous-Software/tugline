@@ -36,7 +36,7 @@ The start screen offers **Start run** (key **1**), **Endless** (**2**) and **San
 
 - **Reel in** mid-swing to spin the head faster, the way a figure skater speeds up by pulling their arms in. Swing wide on a long chain, then reel in just before you hit.
 - **Grab salvage.** Scrap plates (0.4 kg), fuel tanks (1.2 kg) and dead satellites (2.5 kg) drift around the arena. A dashed blue ring shows one is in reach of your head. Grab it and it becomes your weapon: a satellite hits more than five times as hard as the bare head (up to the cap per hit) but drags the tug around, while a scrap plate stays quick.
-- **Throw it.** Press Grab again and it flies off at the speed it was swinging. In the sandbox it damages any hulk it hits, and a fuel tank that hits a hulk above 16 m/s bursts and splashes damage nearby. In a run, thrown salvage doesn't damage enemies yet, so swing it instead.
+- **Throw it.** Press Grab again and it flies off at the speed it was swinging. It damages any hulk it hits in the sandbox, and any enemy it hits in a run (for 1.5 s after the throw), harder the heavier and faster it is. A fuel tank that hits one above 16 m/s bursts and splashes damage nearby.
 - **Throw and recall the head.** Press Grab with nothing in reach and the head comes off the chain and flies on by itself; it still hits things. You're unarmed until it's back. Hold Reel in (or press Grab again) to winch it home. The tug feels the pull.
 - **Parry:** when your head meets an enemy head (or the sandbox sparring post's red one) above 8 m/s closing speed, both bounce off hard and are stunned for a moment.
 - **Gravity well:** a dead reactor core sits to the lower right of the arena. It pulls the tug, the chain and the head, so a swing that passes close bends round it and speeds up. Dashed rings mark where the pull reaches 6, 2.5 and 1.2 m/s².
@@ -52,8 +52,8 @@ A run is 8 waves in the debris belt, then a boss.
   - **Mine:** drifts toward you and blows up on contact. Tap it gently and it flies off armed, to blow up on an enemy it hits.
   - **The Breaker (boss):** a big rival tug with a 1.4 kg head and 500 hp. At half health it calls for help: two skiffs and a mine.
 - **Upgrades:** after each wave, pick 1 of 3. Each changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. A small strip in the top left shows what you own; tap one to read it.
-- **Health:** the hull has 150 hp and doesn't regenerate. You get 35 hp back with each upgrade. The ring around the tug is your health.
-- **Score** is the damage you deal times a hit-speed multiplier: 1× up to 10 m/s closing speed, rising to 3× at 30 m/s. Knocking one enemy into another, batted slugs and mines also score.
+- **Health:** the hull has 150 hp and doesn't regenerate. You get 35 hp back with each upgrade, and nothing can hurt you while the upgrade cards are up. The ring around the tug is your health.
+- **Score** is the damage you deal times a hit-speed multiplier: 1× up to 10 m/s closing speed, rising to 3× at 30 m/s. Knocking one enemy into another, thrown salvage, batted slugs and mines also score.
 - **Endless:** waves never stop. They start small, reach the normal run's size around wave 8, and a Breaker arrives every 5th wave. Later waves have tougher hulls and harder hits, at most 12 enemies are out at once, and once upgrades run short you're also offered an Overhaul (full hull).
 - **Daily seed:** the seed is today's date, so everyone gets the same waves and upgrade offers that day. Your 10 best scores are kept in your browser, with a separate table for Endless.
 
@@ -77,8 +77,7 @@ Planned, not built yet:
 
 1. **Feel pass.** Play with the sliders and settle the numbers.
 2. **Grab stunned enemies**, not just salvage.
-3. **Thrown salvage in runs** should damage enemies, as it does hulks.
-4. **Balance** runs and the Endless difficulty curve from real play.
+3. **Balance** runs and the Endless difficulty curve from real play.
 
 ## License
 

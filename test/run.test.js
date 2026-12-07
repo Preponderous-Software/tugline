@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
 import { damageEnemy, spawnEnemy, substepEnemies } from '../src/sim/enemies.js';
-import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, endlessWave, OVERHAUL, dailySeed, hashSeed, insertBest, abandonRun } from '../src/game/run.js';
+import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, endlessWave, OVERHAUL, dailySeed, hashSeed, insertBest, abandonRun, continueEndless } from '../src/game/run.js';
 
 const dt = 1 / DEFAULTS.hz;
 const tick = (w, seconds, input = { ox: 0, oy: 0 }) => {
@@ -299,10 +299,111 @@ test('a card picked in the hitstop of a killing blow does not revive the tug', (
   const { w, run } = newRun();
   clearWave(w);
   assert.equal(run.phase, 'pick');
-  w.ship.hp = 0; // a late slug landed; its hitstop is holding the tick that would end the run
+  w.ship.hp = 0; // lost, with hitstop holding the tick that would end the run
   w.hitstop = 100;
   assert.equal(pickUpgrade(w, 0), null);
   assert.equal(w.ship.hp, 0);
   tick(w, 0.3);
   assert.equal(run.result, 'dead');
+});
+
+/** A slug about to hit the tug. */
+const incoming = (w) => {
+  const s = w.ship;
+  const h = dt / w.p.substeps;
+  const x = s.x - s.r - 0.4;
+  s.cool = 0;
+  w.shots.push({ x, y: s.y, px: x - 25 * h, py: s.y, ax: 0, ay: 0, m: 1.2, im: 1 / 1.2, r: 0.35, life: 5, batted: false, cap: 12 });
+};
+
+test('a slug still in flight cannot hurt the tug while the cards are up', () => {
+  const { w, run } = newRun();
+  incoming(w);
+  tick(w, 0.3);
+  assert.ok(w.ship.hp < w.p.shipHp, 'the slug misses even mid-fight');
+  clearWave(w);
+  assert.equal(run.phase, 'pick');
+  const hp = w.ship.hp;
+  incoming(w);
+  tick(w, 0.3);
+  assert.equal(w.ship.hp, hp);
+});
+
+test('a mine going off while the cards are up does no damage', () => {
+  const { w } = newRun();
+  clearWave(w);
+  const m = spawnEnemy(w, 'mine', w.ship.x - 1, w.ship.y);
+  tick(w, 0.1);
+  assert.ok(m.dead);
+  assert.equal(w.ship.hp, w.p.shipHp);
+});
+
+/** Play a quick run through to the victory. */
+const winRun = (seed = 'keep') => {
+  const { w, run } = newRun(seed, { quick: true });
+  while (run.phase !== 'over') {
+    clearWave(w);
+    if (run.phase === 'pick') pickUpgrade(w, 0);
+  }
+  assert.equal(run.result, 'victory');
+  return { w, run };
+};
+
+test('keep going turns a won run into an endless one with the same tug, upgrades and score', () => {
+  const { w, run } = winRun();
+  w.ship.hp = 40;
+  const { head, ship } = w;
+  const mass = [head.m, ship.m];
+  const score = w.score;
+  const before = JSON.stringify(run);
+  w.events.length = 0;
+  const next = continueEndless(w);
+  assert.equal(w.run, next);
+  assert.ok(next.endless && next.continued && next.quick);
+  assert.equal(next.wave, WAVES.length + 1);
+  assert.equal(next.waves, Infinity);
+  assert.equal(next.phase, 'fight');
+  assert.equal(next.result, null);
+  assert.equal(next.seed, run.seed);
+  assert.deepEqual(next.picks, run.picks);
+  assert.deepEqual(next.counts, run.counts);
+  assert.deepEqual(next.spec, endlessWave(run.seed, WAVES.length + 1));
+  assert.equal(w.head, head);
+  assert.equal(w.ship, ship);
+  assert.deepEqual([head.m, ship.m], mass);
+  assert.equal(w.ship.hp, 75);
+  assert.equal(w.score, score);
+  assert.deepEqual(w.events.map((e) => e.type), ['wave']);
+  assert.equal(w.events[0].of, null);
+
+  // It keeps scoring, offers upgrades and ends like any endless run; the won run is untouched.
+  clearWave(w);
+  assert.ok(w.score > score);
+  assert.equal(next.phase, 'pick');
+  pickUpgrade(w, 0);
+  assert.equal(next.wave, WAVES.length + 2);
+  w.ship.hp = 0;
+  tick(w, 0.3);
+  assert.equal(next.result, 'dead');
+  assert.ok(next.score > run.score);
+  assert.equal(JSON.stringify(run), before);
+});
+
+test('keep going is only for a won run, once', () => {
+  assert.equal(continueEndless(createWorld()), null);
+  const { w } = newRun();
+  assert.equal(continueEndless(w), null);
+  abandonRun(w);
+  assert.equal(continueEndless(w), null);
+  const won = winRun().w;
+  assert.ok(continueEndless(won));
+  assert.equal(continueEndless(won), null);
+});
+
+test('a won tug cannot be hurt while waiting to keep going', () => {
+  const { w } = winRun();
+  const hp = w.ship.hp;
+  incoming(w);
+  tick(w, 0.3);
+  assert.equal(w.ship.hp, hp);
 });
