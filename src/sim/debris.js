@@ -1,7 +1,8 @@
 // Free-floating salvage: fuel tanks, dead satellites and scrap plates. Each is a
 // circle body with its own mass that drifts slowly, bounces off the wall, hulks,
 // posts, the tug and each other, and can be grabbed (see grab.js). Thrown debris
-// hurts hulks with its own mass; a fuel tank thrown hard enough bursts.
+// hurts hulks (and, in a run, enemies: see enemies.js) with its own mass; a fuel
+// tank thrown hard enough bursts.
 import { impactDamage, hitstopMs } from './rules.js';
 import { vel, setVel, contact, resolve, wall, sweep } from './phys.js';
 
@@ -99,6 +100,7 @@ export function integrateDebris(w, h) {
 export function solids(w) {
   const out = [];
   for (const d of w.dummies) if (!d.dead) out.push(d);
+  for (const e of w.enemies ?? []) if (!e.dead) out.push(e); // run mode
   for (const sp of w.spinners) out.push({ x: sp.cx, y: sp.cy, r: sp.r });
   return out;
 }
@@ -123,7 +125,8 @@ function hitHulk(w, d, dmg, x, y, nx, ny, vn, h) {
   }
 }
 
-function burst(w, tank, h) {
+/** A fuel tank goes off: splash the hulks here, and whatever the plugins (run enemies) add. */
+export function burst(w, tank, h) {
   const p = w.p;
   tank.gone = p.debrisRespawn;
   w.stats.bursts++;
@@ -138,6 +141,7 @@ function burst(w, tank, h) {
     const dmg = p.tankBurstDmg * (1 - (0.5 * dist) / reach);
     hitHulk(w, d, dmg, d.x - (dx / dist) * d.r, d.y - (dy / dist) * d.r, dx / dist, dy / dist, 0, h);
   }
+  for (const pl of w.plugins) pl.burst?.(w, tank, h);
 }
 
 /** Debris collisions, run after world.js's own collision pass each substep. */
