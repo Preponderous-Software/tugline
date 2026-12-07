@@ -9,6 +9,7 @@ const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
 export function createHud(root) {
   const layer = document.createElement('div');
   layer.className = 'hud';
+  layer.setAttribute('aria-hidden', 'true');
   root.appendChild(layer);
   const toast = document.createElement('div');
   toast.className = 'toast';
@@ -27,6 +28,7 @@ export function createHud(root) {
   // Name tags: what is near the tug or was just hit, with a health bar where it has health.
   const tagLayer = document.createElement('div');
   tagLayer.className = 'tags';
+  tagLayer.setAttribute('aria-hidden', 'true');
   root.appendChild(tagLayer);
   const tagEls = new Map(); // id -> element
   const recentHits = new Map(); // id -> seconds left showing
@@ -97,7 +99,7 @@ export function createHud(root) {
     }
 
     // No tags behind the start / game-over menus.
-    if (world && document.body.dataset.game !== 'menu') updateTags(world, view, dt);
+    if (world && document.body.dataset.game !== 'menu' && document.body.dataset.screen !== 'over') updateTags(world, view, dt);
     else for (const [id, el] of tagEls) (el.remove(), tagEls.delete(id));
 
     const d = input.state.mode === 'touch' ? input.state.drag : null;

@@ -7,9 +7,9 @@
 
 const TOUCH_PX_PER_M = 25; // ~110 px of drag ≈ 4.4 m offset ≈ 14 m/s cruise
 
-export function createInput(target, { screenToWorld, onFirstInput, onModeChange }) {
+export function createInput(target, { screenToWorld, onFirstInput, onModeChange, initialMode = 'mouse', blocked = () => false }) {
   const st = {
-    mode: 'mouse', // mouse | touch | pad
+    mode: initialMode, // mouse | touch | pad
     cursor: null, // {sx, sy} last mouse position in CSS pixels
     drag: null, // {id, ax, ay, x, y} active touch drag
     reelIn: false,
@@ -59,6 +59,11 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
       }
       return;
     }
+    // A second mouse button pressed or released while one is held only shows up here, not as pointerdown/up.
+    if (st.reelIn || st.reelOut) {
+      st.reelIn = !!(e.buttons & 1);
+      st.reelOut = !!(e.buttons & 2);
+    }
     if (st.mode !== 'mouse' && st.mode !== 'pad') return;
     if (st.mode === 'pad' && st.cursor && Math.hypot(e.clientX - st.cursor.sx, e.clientY - st.cursor.sy) < 8) return;
     setMode('mouse');
@@ -82,12 +87,13 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
   const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || typing(e)) return;
+    if (blocked()) return; // in a menu Space presses the focused button, as usual
     e.preventDefault(); // no page scroll, no click on a focused button
     if (e.repeat) return;
     first();
     st.grab = true;
   });
-  window.addEventListener('keyup', (e) => e.code === 'Space' && !typing(e) && e.preventDefault());
+  window.addEventListener('keyup', (e) => e.code === 'Space' && !typing(e) && !blocked() && e.preventDefault());
   target.addEventListener(
     'wheel',
     (e) => {
@@ -97,13 +103,22 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
     },
     { passive: false },
   );
-  window.addEventListener('blur', () => {
-    st.reelIn = st.reelOut = false;
+  const held = new Set(); // on-screen buttons showing as pressed
+  /** Let go of everything: on leaving the window, and when How to play opens or closes. */
+  function release() {
+    st.reelIn = st.reelOut = st.grab = false;
     st.drag = null;
-  });
+    st.pad = null;
+    st.wheel = 0;
+    st.padA = true; // an A button still held from a menu must be let go before it grabs
+    for (const el of held) el.classList.remove('held');
+  }
+  window.addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => document.hidden && release());
 
   /** Hold-to-reel buttons for touch. */
   function bindReelButton(el, dir) {
+    held.add(el);
     const on = (e) => {
       first();
       if (dir > 0) st.reelIn = true;
@@ -126,6 +141,7 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
 
   /** Tap-to-grab button for touch. */
   function bindGrabButton(el) {
+    held.add(el);
     el.addEventListener('pointerdown', (e) => {
       first();
       st.grab = true;
@@ -203,10 +219,10 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange 
       st.wheel *= 0.85;
       if (Math.abs(st.wheel) < 0.02) st.wheel = 0;
     }
-    const grab = st.grab;
+    const grab = st.grab && !blocked();
     st.grab = false;
     return { ox, oy, reel: Math.max(-1, Math.min(1, reel)), grab };
   }
 
-  return { read, bindReelButton, bindGrabButton, state: st };
+  return { read, release, bindReelButton, bindGrabButton, state: st };
 }

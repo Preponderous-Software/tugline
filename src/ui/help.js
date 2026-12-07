@@ -22,6 +22,8 @@ const CONTROLS = {
     ['Circle the stick', 'swing the head on the chain'],
     ['Hold RT / LT', 'reel in / let out'],
     ['A', 'grab salvage in reach; again to throw it'],
+    ['Start', 'pause and show this help'],
+    ['Back', 'menu, or press twice to end a run'],
   ],
 };
 
@@ -34,35 +36,43 @@ const KEY = [
   ['#8a6a40', 'Marker buoys: the edge of the field. Past it you get pulled back.'],
 ];
 
-export function createHelp(root, chip, { getMode }) {
+export function createHelp(root, chip, { getMode, onToggle }) {
   const panel = document.createElement('section');
   panel.className = 'help';
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', 'How to play');
   root.appendChild(panel);
 
   function render() {
     const mode = CONTROLS[getMode()] ? getMode() : 'mouse';
+    const menu = document.body.dataset.game === 'menu'; // nothing is running to pause
     panel.innerHTML = `
-      <header><h2>How to play <small class="paused">Game paused</small></h2><button type="button" class="close" aria-label="Close help">×</button></header>
+      <header><h2>How to play${menu ? '' : ' <small class="paused">Game paused</small>'}</h2><button type="button" class="close" aria-label="Close help">×</button></header>
+      <div class="body" tabindex="0">
       <p class="goal">Swing the heavy head on your chain and smash things with it. The faster it is moving when it hits, the more damage it does.</p>
       <h3>Controls</h3>
       <dl>${CONTROLS[mode].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>What you're looking at</h3>
       <ul class="key">${KEY.map(([c, t]) => `<li><span class="sw" style="background:${c}"></span>${t}</li>`).join('')}</ul>
       <p class="tip">Tip: reel in mid-swing to spin the head faster, like a skater pulling in their arms.</p>
-      <footer><button type="button" class="resume">Back to the game</button></footer>`;
+      </div>
+      <footer><button type="button" class="resume">${menu ? 'Close' : 'Back to the game'}</button></footer>`;
   }
 
   function open() {
     render();
     panel.hidden = false;
     chip?.setAttribute('aria-expanded', 'true');
-    panel.querySelector('.resume').focus();
+    panel.querySelector('.resume').focus({ preventScroll: true });
+    panel.querySelector('.body').scrollTop = 0;
+    onToggle?.();
   }
   function close() {
+    if (panel.hidden) return;
     panel.hidden = true;
+    onToggle?.();
     chip?.setAttribute('aria-expanded', 'false');
   }
   const toggle = () => (panel.hidden ? open() : close());
@@ -74,11 +84,23 @@ export function createHelp(root, chip, { getMode }) {
   // Keep clicks in the panel from steering the tug.
   for (const t of ['pointerdown', 'wheel']) panel.addEventListener(t, (e) => e.stopPropagation());
   window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab' && !panel.hidden) {
+      // Keep keyboard focus inside the dialog while it is up.
+      const stops = [...panel.querySelectorAll('button, [tabindex]')];
+      const i = stops.indexOf(document.activeElement);
+      e.preventDefault();
+      stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+      return;
+    }
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
+    if (e.repeat) return;
     if (e.key === 'h' || e.key === 'H' || e.key === '?') toggle();
     // Escape pauses the way it does in most games; on the menu screens there is nothing to pause.
     else if (e.key === 'Escape' && (!panel.hidden || document.body.dataset.game !== 'menu')) toggle();
   });
 
-  return { open, close, toggle, get isOpen() { return !panel.hidden; } };
+  const scroll = (dy) => panel.querySelector('.body')?.scrollBy(0, dy);
+
+  return { open, close, toggle, scroll, get isOpen() { return !panel.hidden; } };
 }
