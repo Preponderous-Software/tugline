@@ -3,7 +3,7 @@
 // HP is the ring around the tug (drawn by the views), the wave number is a brief banner.
 //
 // URL params (tests and sharing): ?seed=<text> overrides the daily seed; ?quick=1 shortens waves.
-import { createRun, startRun, pickUpgrade, abandonRun, dailySeed, insertBest } from '../game/run.js';
+import { createRun, startRun, pickUpgrade, abandonRun, continueEndless, dailySeed, insertBest } from '../game/run.js';
 import { createWorld } from '../sim/world.js';
 import { ENEMY_TYPES } from '../sim/enemies.js';
 import { coachFinished } from './coach.js';
@@ -146,6 +146,18 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     hintDue = !hinted && !!controlsHint; // the sandbox has the coach instead
     // The 'wave' event for wave 1 was emitted inside startRun and is still in w.events.
   }
+  /** After a victory: the same world carries on as an endless run (the won score is already saved). */
+  function keepGoing() {
+    if (!continueEndless(getWorld())) return;
+    dropPending();
+    over.hidden = cards.hidden = true;
+    lastResult = null;
+    document.activeElement?.blur(); // Space goes back to Grab
+    confirmUntil = 0;
+    chip.classList.remove('confirm');
+    chip.textContent = 'End run';
+    // The 'wave' event emitted by continueEndless brings up the banner.
+  }
   function toSandbox() {
     dropPending();
     setWorld(sandboxWorld());
@@ -197,16 +209,21 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     const { table, rank } = insertBest(loadBest(key), entry, 10);
     saveBest(table, key);
     const top = table.slice(0, 5);
+    const won = run.result === 'victory';
+    // In the order shown; each button's number key is its place here.
+    const actions = [
+      ...(won ? [{ id: 'keep-going', label: 'Keep going', note: 'Same tug and score, into Endless' }] : []),
+      { id: 'again', label: 'Run again', note: run.continued ? 'A new run from wave 1' : '' },
+      { id: 'over-sandbox', label: 'Sandbox' },
+    ];
     over.innerHTML = `<h1>${run.result === 'victory' ? 'Belt cleared' : 'Tug lost'}</h1>
       <p class="tag">${run.result === 'victory' ? 'The Breaker is scrap.' : run.endless ? `Endless · reached wave ${run.wave}` : `Wave ${run.wave} of ${run.waves}`} · ${esc(run.seed)}</p>
       <p class="score">${fmt(run.score)}</p>
       <p class="best-line">${rank === 0 ? 'New best!' : `Best: ${fmt(table[0].score)}`}</p>
       <ol class="table">${top.map((e) => `<li class="${e === entry ? 'me' : ''}"><span>${fmt(e.score)}</span><small>${e.won ? 'cleared' : 'wave ' + e.wave} · ${esc(e.seed)}</small></li>`).join('')}</ol>
-      <div class="run-actions">
-        <button type="button" id="again" class="big primary"><span class="k">1</span><b>Run again</b></button>
-        <button type="button" id="over-sandbox" class="big"><span class="k">2</span><b>Sandbox</b></button>
-      </div>`;
-    over.dataset.endless = run.endless ? '1' : '';
+      <div class="run-actions">${actions.map((a, i) => `<button type="button" id="${a.id}" class="big${i ? '' : ' primary'}"><span class="k">${i + 1}</span><b>${a.label}</b>${a.note ? `<small>${a.note}</small>` : ''}</button>`).join('')}</div>`;
+    // A continued run began as a normal one, so Run again goes back to a normal run.
+    over.dataset.endless = run.endless && !run.continued ? '1' : '';
     over.hidden = false;
     banner.classList.remove('show');
     bannerT = 0;
@@ -220,7 +237,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   start.querySelector('#start-endless').addEventListener('click', () => beginRun(true));
   start.querySelector('#start-sandbox').addEventListener('click', toSandbox);
   over.addEventListener('click', (e) => {
-    if (e.target.closest('#again')) again();
+    if (e.target.closest('#keep-going')) keepGoing();
+    else if (e.target.closest('#again')) again();
     else if (e.target.closest('#over-sandbox')) toSandbox();
   });
   cards.addEventListener('click', (e) => {
@@ -264,7 +282,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     if (n === undefined) return;
     if (!cards.hidden) pick(n);
     else if (!start.hidden) [() => beginRun(), () => beginRun(true), toSandbox][n]();
-    else if (!over.hidden) [again, toSandbox][n]?.();
+    else if (!over.hidden) over.querySelectorAll('.run-actions button')[n]?.click();
   });
 
   function activeButtons() {

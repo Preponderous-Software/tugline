@@ -55,6 +55,7 @@ A run is 8 waves in the debris belt, then a boss.
 - **Upgrades:** after each wave, pick 1 of 3. Each changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. A small strip in the top left shows what you own; tap one to read it.
 - **Health:** the hull has 150 hp and doesn't regenerate. You get 35 hp back with each upgrade, and nothing can hurt you while the upgrade cards are up. The ring around the tug is your health.
 - **Score** is the damage you deal times a hit-speed multiplier: 1× up to 10 m/s closing speed, rising to 3× at 30 m/s. Knocking one enemy into another, thrown salvage, batted slugs and mines also score.
+- **Keep going:** beat the Breaker and the results screen offers to carry on in Endless with the same tug, upgrades and score. The win stays in the normal table; where you end up goes in the Endless one. **Run again** after that starts a new normal run.
 - **Endless:** waves never stop. They start small, reach the normal run's size around wave 8, and a Breaker arrives every 5th wave. Later waves have tougher hulls and harder hits, at most 12 enemies are out at once, and once upgrades run short you're also offered an Overhaul (full hull).
 - **Daily seed:** the seed is today's date, so everyone gets the same waves and upgrade offers that day. Your 10 best scores are kept in your browser, with a separate table for Endless.
 
