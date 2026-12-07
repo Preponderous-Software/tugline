@@ -31,7 +31,7 @@ export function createCanvasView(container) {
   {
     let s = 11;
     const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 260; i++) stars.push({ x: r(), y: r(), b: 0.3 + r() * 0.7 });
+    for (let i = 0; i < 260; i++) stars.push({ x: r(), y: r(), style: `rgba(190,205,255,${(0.3 + r() * 0.7) * 0.6})` });
   }
 
   function resize() {
@@ -55,6 +55,7 @@ export function createCanvasView(container) {
   const Y = (y) => (y - cam.y) * cam.ppm + h / 2;
 
   function render(world, fx, dt) {
+    if (Math.min(window.devicePixelRatio || 1, 2) !== dpr) resize(); // a move between screens may fire no resize event
     const s = world.ship;
     const k = 1 - Math.exp(-dt * 4);
     cam.x += (s.x * 0.7 - cam.x) * k;
@@ -66,7 +67,7 @@ export function createCanvasView(container) {
     ctx.fillStyle = '#05060a';
     ctx.fillRect(0, 0, w, h);
     for (const st of stars) {
-      ctx.fillStyle = `rgba(190,205,255,${st.b * 0.6})`;
+      ctx.fillStyle = st.style;
       ctx.fillRect(((st.x * w - cam.x * 2) % w + w) % w, ((st.y * h - cam.y * 2) % h + h) % h, 1.5, 1.5);
     }
     ctx.translate(ox, oy);
@@ -159,7 +160,8 @@ export function createCanvasView(container) {
     const n1 = world.nodes[1] || world.head;
     const fa = Math.atan2(n1.y - s.y, n1.x - s.x);
     const chainEnd = grab.free ? world.nodes.length - 1 : world.nodes.length; // GRAB HOOK: a free head is off the chain
-    world.nodes.slice(0, chainEnd).forEach((n, i) => (i ? ctx.lineTo(X(n.x), Y(n.y)) : ctx.moveTo(X(n.x + Math.cos(fa) * 0.6), Y(n.y + Math.sin(fa) * 0.6))));
+    ctx.moveTo(X(world.nodes[0].x + Math.cos(fa) * 0.6), Y(world.nodes[0].y + Math.sin(fa) * 0.6));
+    for (let i = 1; i < chainEnd; i++) ctx.lineTo(X(world.nodes[i].x), Y(world.nodes[i].y));
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -202,7 +204,8 @@ export function createCanvasView(container) {
     const headR = grab.held ? world.p.headRadius * 0.55 : hd.r;
     ctx.arc(X(hd.x), Y(hd.y), headR * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = grab.free ? (grab.recalling ? '#7fd8ff' : 'rgba(127,216,255,0.6)') : '#23262a';
+    // A light steel rim: at rest the head's dark fill alone all but vanishes into the backdrop.
+    ctx.strokeStyle = grab.free ? (grab.recalling ? '#7fd8ff' : 'rgba(127,216,255,0.6)') : '#8a8f96';
     ctx.lineWidth = grab.free ? 3 : 2;
     ctx.stroke();
     if (ht > 0.02) additive(glowHot, hd.x, hd.y, hd.r * (2 + 4 * ht), Math.min(1, ht * 1.2));
