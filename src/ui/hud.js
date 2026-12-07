@@ -1,10 +1,31 @@
 // Contextual HUD: floating damage numbers, short toasts, and the touch drag line.
-// Nothing sits on screen permanently except the two corner buttons.
+// Nothing sits on screen permanently except the corner buttons.
 
 import { ENEMY_TYPES } from '../sim/enemies.js';
 
 const ENEMY_NAMES = Object.fromEntries(Object.entries(ENEMY_TYPES).map(([k, v]) => [k, v.name]));
 const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+
+/**
+ * Pushes a floating line down until it is clear of the HUD pieces above it. Only pieces that share
+ * some of its width count, and its CSS position is kept when nothing is in the way.
+ * `ink` is the part of `el` that is actually visible, for boxes wider than their text.
+ */
+export function keepBelow(el, selectors, ink = el) {
+  const own = ink.getBoundingClientRect();
+  const margin = parseFloat(el.style.marginTop) || 0;
+  const base = el.offsetTop - margin; // offsetTop ignores the show / hide transforms
+  let top = base;
+  for (const sel of selectors) {
+    const o = document.querySelector(sel);
+    if (!o || !o.offsetHeight) continue;
+    const r = o.getBoundingClientRect();
+    if (r.right > own.left && r.left < own.right) top = Math.max(top, o.offsetTop + o.offsetHeight + 8);
+  }
+  if (Math.abs(top - base - margin) > 0.5) el.style.marginTop = `${top - base}px`;
+}
+
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 export function createHud(root) {
   const layer = document.createElement('div');
@@ -74,6 +95,7 @@ export function createHud(root) {
     while (numbers.length && numbers[0].age > 0.9) numbers.shift().el.remove();
 
     if (toastTimer > 0) {
+      keepBelow(toast, ['.coach.show', '.owned:not([hidden])']);
       toastTimer -= dt;
       if (toastTimer <= 0) toast.classList.remove('show');
     }
@@ -123,8 +145,33 @@ export function createHud(root) {
     for (const e of world.enemies || []) if (!e.dead) out.push({ id: e.id, x: e.x, y: e.y, r: e.r, name: ENEMY_NAMES[e.type] || e.type, hp: e.hp / e.maxHp, foe: true });
     for (const d of world.dummies || []) if (!d.dead) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: 'Hulk (practice)', hp: d.hp / world.p.dummyHp });
     const held = world.grab?.held;
-    for (const d of world.debris || []) if (!d.gone && d !== held) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: cap(d.label) + ' · grab', hp: null });
+    for (const d of world.debris || []) if (!d.gone && d !== held) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: cap(d.label) + ' · grab', hp: null, salvage: true, target: d === world.grab?.target });
     return out;
+  }
+
+  // Enemies matter most ("what am I hitting?"), then hulks, then salvage, which gives way.
+  const rank = (o) => (o.foe ? (recentHits.has(o.id) ? 0 : 1) : !o.salvage ? 2 : o.target ? 3 : 4);
+
+  function tagFor(o) {
+    let el = tagEls.get(o.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<span class="n"></span><span class="bar"><i></i></span>';
+      tagLayer.appendChild(el);
+      tagEls.set(o.id, el);
+    }
+    el.className = 'nametag' + (o.foe ? ' foe' : '') + (recentHits.has(o.id) ? ' hit' : '');
+    el.firstChild.textContent = o.name;
+    el.lastChild.style.display = o.hp == null ? 'none' : '';
+    if (o.hp != null) el.lastChild.firstChild.style.width = `${Math.max(0, Math.min(1, o.hp)) * 100}%`;
+    return el;
+  }
+
+  /** Screen box of a body, so that salvage tags stay off enemy hulls. */
+  function hull(view, o) {
+    const c = view.worldToScreen(o.x, o.y);
+    const r = Math.abs(view.worldToScreen(o.x + o.r, o.y).sx - c.sx);
+    return { left: c.sx - r, right: c.sx + r, top: c.sy - r, bottom: c.sy + r, hull: true };
   }
 
   function updateTags(world, view, dt) {
@@ -133,25 +180,35 @@ export function createHud(root) {
     const near = taggable(world)
       .map((o) => ({ ...o, d: Math.hypot(o.x - s.x, o.y - s.y) - o.r }))
       .filter((o) => o.d < 9 || recentHits.has(o.id))
-      .sort((a, b) => a.d - b.d)
-      .slice(0, 5);
+      .sort((a, b) => rank(a) - rank(b) || a.d - b.d);
+    const taken = near.filter((o) => o.foe).map((o) => hull(view, o));
+    let salvageLeft = window.innerWidth <= 560 ? 2 : 3;
+    let slots = 5;
     const keep = new Set();
     for (const o of near) {
-      const p = view.worldToScreen(o.x, o.y + o.r + 0.4);
-      if (!p) continue;
+      if (!slots) break;
+      if (o.salvage && !salvageLeft) continue;
+      const at = view.worldToScreen(o.x, o.y + o.r + 0.4);
+      if (!at) continue;
+      const el = tagFor(o);
       keep.add(o.id);
-      let el = tagEls.get(o.id);
-      if (!el) {
-        el = document.createElement('div');
-        el.innerHTML = '<span class="n"></span><span class="bar"><i></i></span>';
-        tagLayer.appendChild(el);
-        tagEls.set(o.id, el);
+      const w = el.offsetWidth;
+      const box = { left: at.sx - w / 2 - 3, right: at.sx + w / 2 + 3, top: at.sy, bottom: at.sy + el.offsetHeight + 2 };
+      // Salvage keeps off everything already placed; other tags only off other tags.
+      const blocker = () => taken.find((t) => (o.salvage || !t.hull) && overlaps(box, t));
+      let t = blocker();
+      // Enemy and hulk tags step down past each other; salvage tags are simply left out.
+      for (let i = 0; t && !o.salvage && i < 4; i++, t = blocker()) {
+        box.bottom += t.bottom - box.top;
+        box.top = t.bottom;
       }
-      el.className = 'nametag' + (o.foe ? ' foe' : '') + (recentHits.has(o.id) ? ' hit' : '');
-      el.firstChild.textContent = o.name;
-      el.lastChild.style.display = o.hp == null ? 'none' : '';
-      if (o.hp != null) el.lastChild.firstChild.style.width = `${Math.max(0, Math.min(1, o.hp)) * 100}%`;
-      el.style.transform = `translate(${p.sx}px, ${p.sy}px) translate(-50%, 0)`;
+      const show = !t || o.foe; // an enemy is always named
+      el.style.visibility = show ? '' : 'hidden';
+      el.style.transform = `translate(${at.sx}px, ${box.top}px) translate(-50%, 0)`;
+      if (!show) continue;
+      taken.push(box);
+      slots--;
+      if (o.salvage) salvageLeft--;
     }
     for (const [id, el] of tagEls) if (!keep.has(id)) (el.remove(), tagEls.delete(id));
   }

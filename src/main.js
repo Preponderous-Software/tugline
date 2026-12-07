@@ -8,6 +8,7 @@ import { createCanvasView } from './view/canvas-view.js';
 import { createRunUi } from './ui/run-ui.js';
 import { createHelp } from './ui/help.js';
 import { createCoach } from './ui/coach.js';
+import { createMute } from './ui/mute.js';
 
 const VIEW_KEY = 'tugline.view';
 const stage = document.getElementById('stage');
@@ -15,10 +16,14 @@ const app = document.getElementById('app');
 const viewBtn = document.getElementById('view-btn');
 const tuneBtn = document.getElementById('tune-btn');
 
+// The Tune panel is a development tool: it, and the values it saved, exist only with ?tune in the URL.
+// Without it the saved values stay in storage, unused, so no player is stuck with them.
+const TUNE = new URLSearchParams(location.search).has('tune');
+
 // Run mode swaps the world (run world <-> sandbox world), so it is `let` and rebuilt by sandboxWorld().
 function sandboxWorld() {
   const w = createWorld();
-  for (const [k, v] of Object.entries(loadTune())) applyParam(w, k, v);
+  if (TUNE) for (const [k, v] of Object.entries(loadTune())) applyParam(w, k, v);
   return w;
 }
 let world = sandboxWorld();
@@ -63,8 +68,12 @@ function updateGrabBtn() {
 if (touchFirst) document.body.dataset.mode = 'touch';
 
 const coach = createCoach(app);
+createMute(document.getElementById('mute-btn'));
 help = createHelp(app, document.getElementById('help-btn'), { getMode: () => input.state.mode, onToggle: () => input.release() });
-createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
+if (TUNE) {
+  tuneBtn.hidden = false;
+  createTunePanel(app, tuneBtn, { getWorld: () => world, apply: (k, v) => applyParam(world, k, v) });
+}
 
 // Leaving the window mid-run (alt-tab, a notification) pauses instead of letting enemies hit a tug nobody is flying.
 function pauseIfRunning() {

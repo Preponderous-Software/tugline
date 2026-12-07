@@ -1,7 +1,7 @@
 /* Run mode: start screen, wave banner, upgrade cards, game over, off-screen pointers.
    Loaded by src/ui/run-ui.js so styles.css stays untouched. */
 
-/* The chips stay usable over the start and results screens (How to play, Tune, view, Menu). */
+/* The chips stay usable over the start and results screens (How to play, sound, view, Menu, Tune). */
 body[data-game='menu'] .corner, body[data-screen='over'] .corner { z-index: 9; }
 body[data-game='menu'] .tune { z-index: 10; }
 

@@ -22,7 +22,10 @@
   <div id="stage" role="region" aria-label="Arena. Move the mouse or drag to fly the tug."></div>
   <div class="corner">
     <button type="button" id="view-btn" class="chip">2D</button>
-    <button type="button" id="tune-btn" class="chip" aria-expanded="false">Tune</button>
+    <button type="button" id="tune-btn" class="chip" aria-expanded="false" hidden>Tune</button>
+    <button type="button" id="mute-btn" class="chip mute-btn" aria-pressed="false" aria-label="Mute sound" title="Sound on (M)">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/><path class="cross" d="M15.5 9l6 6M21.5 9l-6 6"/></svg>
+    </button>
     <button type="button" id="help-btn" class="chip" aria-expanded="false" aria-label="How to play" title="How to play (H)">?</button>
   </div>
   <div class="reel" role="group" aria-label="Reel controls">
