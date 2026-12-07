@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, velocity } from '../src/sim/world.js';
+import { createWorld, step, velocity, applyParam } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
 import { KINDS } from '../src/sim/debris.js';
 
@@ -252,4 +252,25 @@ test('grab state is deterministic', () => {
   const b = play();
   assert.equal(a.head.x, b.head.x);
   assert.equal(a.debris[0].x, b.debris[0].x);
+});
+
+test('changing the head while holding salvage keeps its mass, size and velocity', () => {
+  const w = arena({}, ['sat']);
+  const sat = w.debris[0];
+  sat.x = sat.px = w.head.x + w.head.r + sat.r + 0.2;
+  sat.y = sat.py = w.head.y;
+  press(w);
+  run(w, still, 0.5);
+  assert.equal(w.grab.held, sat);
+  spinUp(w);
+  const h = sub(w);
+  const before = velocity(w.head, h);
+  // What the Wrecking ball upgrade does between run waves (and the Tune slider in the sandbox).
+  applyParam(w, 'headMass', DEFAULTS.headMass * 1.6);
+  applyParam(w, 'headRadius', DEFAULTS.headRadius + 0.15);
+  assert.ok(Math.abs(w.head.m - (DEFAULTS.headMass * 1.6 + sat.m)) < 1e-9, `head mass ${w.head.m}`);
+  assert.equal(w.head.r, Math.max(DEFAULTS.headRadius + 0.15, sat.r));
+  step(w, still, 1 / w.p.hz);
+  const after = velocity(w.head, h);
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 2, `head velocity jumped from ${before.y} to ${after.y}`);
 });

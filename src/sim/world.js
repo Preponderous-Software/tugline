@@ -4,7 +4,7 @@
 import { DEFAULTS } from './params.js';
 import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
 // Grab/throw/recall and free debris live in grab.js + debris.js; the hooks below are marked GRAB HOOK.
-import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree } from './grab.js';
+import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree, refitHead } from './grab.js';
 import { createWells, applyGravity } from './gravity.js';
 import { wall } from './phys.js';
 
@@ -384,11 +384,10 @@ function collide(w, h) {
 /** Apply a tuning change that needs more than a parameter write. */
 export function applyParam(w, key, value) {
   w.p[key] = value;
-  if (key === 'headMass') setMass(w.head, value);
+  if (key === 'headMass' || key === 'headRadius') refitHead(w); // run upgrades and Tune; keeps held salvage
   if (key === 'chainLength') w.len = value;
   if (key === 'links') buildChain(w);
   if (key === 'shipMass') setMass(w.ship, value); // used by run upgrades
-  if (key === 'headRadius') w.head.r = value; // used by run upgrades
 }
 
 // Physics helpers shared with src/sim/enemies.js (run mode). Read-only use; not part of the sandbox.

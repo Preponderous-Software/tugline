@@ -93,6 +93,14 @@ function latchDebris(w, d, h) {
   emit(w, { type: 'grab', id: d.id, kind: d.kind, label: d.label, m: d.m, x: d.x, y: d.y });
 }
 
+/** The head's mass or radius was retuned (upgrade, Tune slider): put any held salvage back on top. */
+export function refitHead(w) {
+  const g = w.grab;
+  const d = g.head === w.head ? g.held : null;
+  setBodyMass(w.head, w.p.headMass + (d ? d.m * ease(g.blend) : 0));
+  w.head.r = d ? Math.max(w.p.headRadius, d.r) : w.p.headRadius;
+}
+
 /** Let go of the held debris: it keeps the head's velocity, and the head keeps its own. */
 export function throwHeld(w, h) {
   const g = w.grab;
