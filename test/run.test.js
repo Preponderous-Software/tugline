@@ -294,3 +294,15 @@ test('a parry after the tug is lost does not give its engine back', () => {
   assert.equal(w.stats.parries, 1, 'no parry happened');
   assert.ok(w.ship.stun > 1e8, `the dead tug is only stunned for ${w.ship.stun} ms`);
 });
+
+test('a card picked in the hitstop of a killing blow does not revive the tug', () => {
+  const { w, run } = newRun();
+  clearWave(w);
+  assert.equal(run.phase, 'pick');
+  w.ship.hp = 0; // a late slug landed; its hitstop is holding the tick that would end the run
+  w.hitstop = 100;
+  assert.equal(pickUpgrade(w, 0), null);
+  assert.equal(w.ship.hp, 0);
+  tick(w, 0.3);
+  assert.equal(run.result, 'dead');
+});

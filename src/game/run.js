@@ -320,6 +320,7 @@ export function tickRun(w, dt) {
 export function pickUpgrade(w, i) {
   const run = w.run;
   if (!run || run.phase !== 'pick' || !run.offers?.[i]) return null;
+  if (w.ship.hp <= 0) return null; // lost, but hitstop is still holding the tick that ends the run
   const up = run.offers[i];
   up.apply(w);
   run.counts[up.id] = (run.counts[up.id] || 0) + 1;
