@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
-import { damageEnemy, spawnEnemy } from '../src/sim/enemies.js';
+import { damageEnemy, spawnEnemy, substepEnemies } from '../src/sim/enemies.js';
 import { WAVES, UPGRADES, createRun, startRun, pickUpgrade, offersFor, endlessWave, OVERHAUL, dailySeed, hashSeed, insertBest, abandonRun } from '../src/game/run.js';
 
 const dt = 1 / DEFAULTS.hz;
@@ -273,4 +273,24 @@ test('endless offers an overhaul once upgrades run out', () => {
   w.run.offers = [OVERHAUL];
   pickUpgrade(w, 0);
   assert.equal(w.ship.hp, w.p.shipHp);
+});
+
+test('a parry after the tug is lost does not give its engine back', () => {
+  const { w } = newRun();
+  const e = spawnEnemy(w, 'rival', 15, 0);
+  abandonRun(w);
+  assert.ok(w.ship.stun > 1e8);
+  // Drive the player's head into the rival's head hard enough to parry.
+  const h = dt / w.p.substeps;
+  const hd = w.head;
+  const eh = e.flail.head;
+  hd.x = eh.x - (hd.r + eh.r - 0.05);
+  hd.y = eh.y;
+  hd.px = hd.x - 20 * h;
+  hd.py = hd.y;
+  eh.px = eh.x;
+  eh.py = eh.y;
+  substepEnemies(w, h);
+  assert.equal(w.stats.parries, 1, 'no parry happened');
+  assert.ok(w.ship.stun > 1e8, `the dead tug is only stunned for ${w.ship.stun} ms`);
 });

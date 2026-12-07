@@ -342,7 +342,7 @@ function collideRun(w, h, live) {
           const x = hd.x + n.nx * hd.r;
           const y = hd.y + n.ny * hd.r;
           if (parry) {
-            ship.stun = p.parryStunMs;
+            ship.stun = Math.max(ship.stun, p.parryStunMs); // a lost tug stays dead in the water
             e.stun = (p.parryEnemyStunMs ?? p.parryStunMs) / 1000;
             w.hitstop = Math.max(w.hitstop, 60);
             w.stats.parries++;
