@@ -1,16 +1,21 @@
 /* Run mode: start screen, wave banner, upgrade cards, game over, off-screen pointers.
    Loaded by src/ui/run-ui.js so styles.css stays untouched. */
 
+/* The chips stay usable over the start and results screens (How to play, Tune, view, Menu). */
+body[data-game='menu'] .corner, body[data-screen='over'] .corner { z-index: 9; }
+body[data-game='menu'] .tune { z-index: 10; }
+
 /* What shows in each mode. */
 body[data-game='menu'] .reel,
+body[data-screen='over'] .reel,
 body[data-game='menu'] #menu-btn,
 body[data-game='run'] #tune-btn,
 body[data-game='run'] .tune { display: none !important; }
 
 .run-screen {
   position: absolute; inset: 0; z-index: 8;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px;
+  padding: max(68px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at center, rgba(5, 6, 10, 0.55), rgba(5, 6, 10, 0.88));
   text-align: center; overflow-y: auto;
 }
@@ -33,7 +38,9 @@ body[data-game='run'] .tune { display: none !important; }
 .big b { font-size: 22px; }
 .big small { color: var(--dim); font-size: 14px; }
 .big.primary { border-color: var(--orange); background: rgba(255, 160, 64, 0.16); }
-.big:hover, .big:focus-visible { border-color: var(--orange); background: rgba(255, 160, 64, 0.24); outline: none; }
+.big:hover, .big:focus { border-color: var(--orange); background: rgba(255, 160, 64, 0.24); }
+.big:focus, .card:focus { outline: 3px solid var(--cool); outline-offset: 2px; }
+.run-screen > * { flex-shrink: 0; }
 .k { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 14px system-ui, sans-serif; color: var(--orange); border: 1px solid var(--line); }
 body[data-mode='touch'] .k { display: none; }
 body[data-mode='touch'] .big { padding-left: 18px; }
@@ -71,7 +78,7 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   pointer-events: none; opacity: 0.6; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s, border-color 0.15s;
 }
 .run-cards.armed .card { pointer-events: auto; opacity: 1; transform: none; }
-.card:hover, .card:focus-visible { border-color: var(--orange); background: rgba(255, 160, 64, 0.14); outline: none; }
+.card:hover, .card:focus { border-color: var(--orange); background: rgba(255, 160, 64, 0.14); }
 .card .k { position: absolute; left: auto; right: 12px; top: 12px; transform: none; }
 .card svg { width: 100%; max-width: 180px; height: 56px; }
 .card b { font-size: 19px; color: #fff; }
@@ -98,4 +105,32 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   .card small { font-size: 13px; }
   .card em { position: absolute; right: 12px; bottom: 8px; }
   .run-banner { top: 16%; }
+}
+
+/* A phone on its side: everything shorter, so titles aren't cut off and the arena shows above the cards. */
+@media (max-height: 500px) and (min-width: 641px) {
+  .run-screen { gap: 6px; padding-top: max(60px, env(safe-area-inset-top)); padding-bottom: 12px; }
+  .run-screen h1 { font-size: 32px; }
+  .run-screen .score { font-size: 40px; }
+  .run-screen .tag { font-size: 14px; }
+  .run-actions { margin-top: 4px; }
+  .big { min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
+  .big b { font-size: 19px; }
+  .run-over .table li { padding: 2px 10px; font-size: 14px; }
+  .run-over .table li:nth-child(n + 4):not(.me) { display: none; }
+  /* Buttons before the table, so "Run again" never needs scrolling to. */
+  .run-over .run-actions { order: 1; }
+  .run-over .table { order: 2; }
+  .run-cards { padding-top: 8px; gap: 6px; }
+  .card { min-height: 0; gap: 4px; padding: 8px 12px 10px; }
+  .card svg { height: 34px; max-width: 110px; }
+  .card b { font-size: 16px; }
+  .card small { font-size: 12.5px; }
+  .run-banner { top: 34%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-banner, .card { transition: none; transform: none; }
+  .run-banner { transform: translateX(-50%); }
+  .run-banner.show { transform: translateX(-50%); }
+  .run-cards.armed .card { transform: none; }
 }
