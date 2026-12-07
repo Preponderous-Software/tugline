@@ -21,7 +21,13 @@ case "${1:-status}" in
     (cd "$root" && exec python3 -m http.server "$port" --bind 127.0.0.1 >"$st/server.log" 2>&1) &
     echo $! >"$st/pid"
     echo "$port" >"$st/port"
-    for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 0.1; done
+    up=
+    for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/" >/dev/null && { up=1; break; }; sleep 0.1; done
+    if [ -z "$up" ]; then
+      echo "the server did not start; see $st/server.log" >&2
+      "$0" stop
+      exit 1
+    fi
     echo "http://127.0.0.1:$port/"
     ;;
   stop)
