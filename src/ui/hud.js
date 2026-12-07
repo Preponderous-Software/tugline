@@ -1,5 +1,5 @@
 // Contextual HUD: floating damage numbers, short toasts, and the touch drag line.
-// Nothing sits on screen permanently except the two corner buttons.
+// Nothing sits on screen permanently except the corner buttons.
 
 import { ENEMY_TYPES } from '../sim/enemies.js';
 

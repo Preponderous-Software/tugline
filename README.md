@@ -30,7 +30,6 @@ The start screen offers **Start run** (key **1**), **Endless** (**2**) and **San
 
 - **Help and pause:** **H**, **?** or **Esc**, or the **?** button in the corner. Press again to carry on. A run also pauses when the window loses focus.
 - **Menus:** click, tap or press the number shown. Arrow keys also move between menu buttons. On a gamepad, move with the d-pad or stick and press A (on upgrade cards the first press only highlights); Start opens help and Back works the Menu / End run chip.
-- **Sound:** the speaker button in the corner, or **M**. The game remembers your choice.
 - **Leaving:** the corner button reads **Menu** in the sandbox and **End run** in a run (press it twice).
 
 ### Moves
@@ -62,7 +61,7 @@ A run is 8 waves in the debris belt, then a boss.
 ### Settings
 
 - **2D / 3D** (corner button): 3D is the default. The 2D view is a full fallback that never downloads three.js. The game remembers your choice and switches to 2D if WebGL won't start.
-- **Tune** (corner button): live sliders for the physics, including the gravity well's pull (0 switches it off). **Copy values** puts them on the clipboard as JSON. Your values are saved in the browser and applied to the sandbox; a run starts from the standard numbers.
+- **Sound** (speaker button in the corner, or **M**): on or off. The game remembers your choice.
 
 ## Run it locally
 
@@ -77,7 +76,7 @@ There's no build step. You need a static server because ES modules don't load fr
 
 Planned, not built yet:
 
-1. **Feel pass.** Play with the sliders and settle the numbers.
+1. **Feel pass.** Play with the [Tune sliders](docs/development.md#run-it) and settle the numbers.
 2. **Grab stunned enemies**, not just salvage.
 3. **Balance** runs and the Endless difficulty curve from real play.
 
