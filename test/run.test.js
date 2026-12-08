@@ -169,6 +169,18 @@ test('death ends the run and freezes the tug', () => {
   assert.equal(Math.round(w.score), run.score, 'score changed after the run ended');
 });
 
+test('a lost tug cannot reel, grab or throw', () => {
+  const { w } = newRun();
+  w.ship.hp = 0;
+  const len = w.len;
+  const presses = w.stats.grabs + w.stats.throws + w.stats.releases;
+  for (let i = 0; i < 60; i++) step(w, { ox: 5, oy: 0, reel: 1, grab: i % 10 === 0 }, dt);
+  assert.equal(w.len, len, 'chain was reeled after the tug was lost');
+  assert.equal(w.grab.pending, false);
+  assert.equal(w.stats.grabs + w.stats.throws + w.stats.releases, presses);
+  assert.ok(!w.grab.free, 'head was thrown after the tug was lost');
+});
+
 test('killing the boss wins the run', () => {
   const { w, run } = newRun('boss', { quick: true });
   for (let n = 1; n < WAVES.length; n++) {
