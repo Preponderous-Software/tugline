@@ -2,7 +2,7 @@
 //
 // One Grab button, edge-triggered:
 //  - Holding something: let go. It flies off with the head's velocity (a throw).
-//  - Head touching debris: latch it. Its mass blends into the chain end over
+//  - Head touching debris, or a stunned enemy: latch it. Its mass blends into the chain end over
 //    grabBlendMs, as a spread-out inelastic catch, so heavy salvage hits hard and
 //    drags the tug while light salvage stays quick. Damage uses the combined mass.
 //  - Otherwise: the head comes off the chain and flies free. The tug is unarmed
@@ -20,6 +20,8 @@ export const GRAB_DEFAULTS = Object.freeze({
   recallForceMax: 25, // N; the tug feels the same pull the other way
   latchDist: 2.4, // m from the tug at which a free head re-latches
   autoLatchAfter: 0.6, // s: a free head drifting back this long after a throw re-latches by itself
+  grabEnemyHoldMs: 1600, // a grabbed enemy slips free after this long if it isn't thrown
+  grabEnemyDazeMs: 450, // it stays dazed (no steering) this long after being thrown or slipping free
   debrisRespawn: 8, // s before a burst fuel tank is replaced
   tankBurstV: 16, // m/s closing speed that bursts a thrown fuel tank
   tankBurstDmg: 25, // splash damage at the centre of a burst
@@ -71,6 +73,15 @@ function nearestReachable(w) {
       best = d;
     }
   }
+  // A stunned enemy can be grabbed like salvage (run mode; mines and the boss can't).
+  for (const e of w.enemies ?? []) {
+    if (e.dead || e.held || !e.grabbable || !(e.stun > 0)) continue;
+    const gap = Math.hypot(e.x - head.x, e.y - head.y) - e.r - w.p.headRadius;
+    if (gap <= bestGap) {
+      bestGap = gap;
+      best = e;
+    }
+  }
   return best;
 }
 
@@ -88,9 +99,11 @@ function latchDebris(w, d, h) {
   g.from = { x: d.x - w.head.x, y: d.y - w.head.y };
   d.held = true;
   d.thrown = 0;
+  g.heldT = d.grabbable ? w.p.grabEnemyHoldMs / 1000 : 0;
+  if (d.grabbable) w.stats.enemyGrabs = (w.stats.enemyGrabs || 0) + 1;
   w.stats.grabs++;
   w.head.r = Math.max(w.p.headRadius, d.r);
-  emit(w, { type: 'grab', id: d.id, kind: d.kind, label: d.label, m: d.m, x: d.x, y: d.y });
+  emit(w, { type: 'grab', id: d.id, kind: d.kind, label: d.label, enemy: !!d.grabbable, m: d.m, x: d.x, y: d.y });
 }
 
 /** The head's mass or radius was retuned (upgrade, Tune slider): put any held salvage back on top. */
@@ -114,12 +127,32 @@ export function throwHeld(w, h) {
   d.held = false;
   d.thrown = 1.5;
   d.ignoreHead = 0.3;
+  if (d.grabbable) d.stun = Math.max(d.stun, w.p.grabEnemyDazeMs / 1000); // flies, doesn't steer
   setBodyMass(head, w.p.headMass);
   head.r = w.p.headRadius;
   g.held = null;
   g.blend = 1;
   w.stats.throws++;
-  emit(w, { type: 'throw', id: d.id, kind: d.kind, x: d.x, y: d.y, speed: Math.hypot(v.x, v.y) });
+  emit(w, { type: 'throw', id: d.id, kind: d.kind, enemy: !!d.grabbable, x: d.x, y: d.y, speed: Math.hypot(v.x, v.y) });
+}
+
+/** The held enemy recovers (or died): it drops off the head, keeping the head's velocity, not counted as a throw. */
+function releaseEnemy(w, h) {
+  const e = w.grab.held;
+  if (!e.dead) {
+    e.stun = Math.max(e.stun, w.p.grabEnemyDazeMs / 1000);
+    const v = vel(w.head, h);
+    e.x = w.head.x;
+    e.y = w.head.y;
+    setVel(e, v.x, v.y, h);
+    e.held = false;
+    e.ignoreHead = 0.3;
+    emit(w, { type: 'release-enemy', id: e.id, x: e.x, y: e.y });
+  } else e.held = false;
+  setBodyMass(w.head, w.p.headMass);
+  w.head.r = w.p.headRadius;
+  w.grab.held = null;
+  w.grab.blend = 1;
 }
 
 function detachHead(w) {
@@ -181,6 +214,11 @@ export function grabTick(w, input, dt) {
     }
     g.free = false;
     g.head = w.head;
+  }
+  if (g.held?.grabbable) {
+    // A held enemy recovers: it slips off the hook (no throw) after a moment, or is gone.
+    g.heldT -= dt;
+    if (g.held.dead || g.heldT <= 0) releaseEnemy(w, h);
   }
   if (g.pending) {
     g.pending = false;
@@ -252,5 +290,5 @@ export function afterCollide(w, h) {
   d.y = w.head.y + g.from.y * k;
   d.px = w.head.px + g.from.x * k;
   d.py = w.head.py + g.from.y * k;
-  d.a += d.spin * h;
+  if (d.spin) d.a += d.spin * h;
 }
