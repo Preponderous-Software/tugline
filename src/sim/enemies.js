@@ -5,6 +5,7 @@
 import { kit, velocity } from './world.js';
 import { impactDamage, hitstopMs, thrustForce } from './rules.js';
 import { burst } from './debris.js';
+import { applyGravity } from './gravity.js';
 
 const { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit } = kit;
 
@@ -228,6 +229,9 @@ export function substepEnemies(w, h) {
       b.ay += (dy / d) * a;
     }
   }
+  // The twin head's links and head feel the gravity wells like the main chain (node 0 is the tug,
+  // already pulled by world.js).
+  for (const fl of w.extraFlails) applyGravity(w, fl.nodes.slice(1));
   for (const e of live) {
     if (!e.held) integrate(e, h, ENEMY_TYPES[e.type].damp); // a held enemy rides the head (grab.js)
     if (e.flail) flailIntegrate(e.flail, h, p);
