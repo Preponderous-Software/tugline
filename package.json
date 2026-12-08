@@ -1,6 +1,6 @@
 {
   "name": "tugline",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A salvage-tug physics toy: fly a tug, swing a heavy head on a chain, hit with momentum.",
   "private": true,
   "type": "module",
