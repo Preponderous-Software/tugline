@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step } from '../src/sim/world.js';
 import { DEFAULTS } from '../src/sim/params.js';
 import { gravityAccel, WELL_SPOTS } from '../src/sim/gravity.js';
+import { substepEnemies } from '../src/sim/enemies.js';
 
 const dt = 1 / DEFAULTS.hz;
 const well = WELL_SPOTS[0];
@@ -83,4 +84,33 @@ test('the sim stays deterministic with the well on', () => {
     return JSON.stringify([w.ship, w.head, w.stats, w.len]);
   };
   assert.equal(run(), run());
+});
+
+test('the twin head is bent by the well like the main head', async () => {
+  const { addTwinHead } = await import('../src/sim/enemies.js');
+  const run = (wellStrength) => {
+    const w = createWorld({ wellStrength, chainLength: 1000, reelMax: 1000 });
+    w.dummies = [];
+    w.spinners = [];
+    w.enemies = [];
+    w.shots = [];
+    const fl = addTwinHead(w);
+    fl.len = 1000; // never taut
+    const sx = well.x - 5;
+    const sy = well.y + 4;
+    for (const b of fl.nodes.slice(1)) {
+      b.x = sx;
+      b.y = sy;
+      b.px = sx;
+      b.py = sy + (8 * dt) / DEFAULTS.substeps;
+    }
+    for (let i = 0; i < Math.round(1 / dt); i++) {
+      for (let s = 0; s < DEFAULTS.substeps; s++) substepEnemies(w, dt / DEFAULTS.substeps);
+    }
+    return fl.head;
+  };
+  const free = run(0);
+  const bent = run(DEFAULTS.wellStrength);
+  assert.ok(Math.abs(free.x - (well.x - 5)) < 1e-6);
+  assert.ok(bent.x > free.x + 0.5, `bent.x ${bent.x} free.x ${free.x}`);
 });

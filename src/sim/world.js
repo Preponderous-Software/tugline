@@ -186,6 +186,8 @@ function emit(w, e) {
  */
 export function step(w, input, dt = 1 / w.p.hz) {
   const p = w.p;
+  // A lost tug can't throw, winch or grab: the run is over, the hulk just drifts.
+  if (w.ship.hp <= 0) input = { ox: 0, oy: 0, reel: 0, grab: false };
   queueGrab(w, input); // GRAB HOOK: a press during hitstop still counts
   if (w.hitstop > 0) {
     w.hitstop -= dt * 1000;
