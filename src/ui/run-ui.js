@@ -314,6 +314,12 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       next: down(15) || down(13) || x > 0.6 || y > 0.6,
     };
     const edge = (k) => now[k] && !padPrev[k];
+    // With the Tune panel open the d-pad and A/B belong to it (Start and Back still work).
+    if (document.body.dataset.tune === 'open' && document.body.dataset.game !== 'run' && !help?.isOpen && !edge('start')) {
+      if (edge('back') && document.body.dataset.game !== 'menu') chip.click();
+      Object.assign(padPrev, now);
+      return;
+    }
     if (edge('start')) help?.toggle();
     else if (help?.isOpen) {
       if (edge('a') || edge('b')) help.close();

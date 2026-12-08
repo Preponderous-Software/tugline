@@ -43,6 +43,7 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 - **iPhone 13 emulation:** touch drags sent through Chrome DevTools, the reel buttons and Grab.
 - **Grab a stunned enemy (2D, with `?quick=1`):** a fixture stuns a skiff in reach; Space latches it, Space again throws it.
 - **Runs and Endless** (with `?quick=1`): start by click, key and touch tap, clear waves, pick upgrades, end a run and check the best table, then go back to the sandbox.
+- **Tune by gamepad** (with `?tune`): a faked pad's d-pad moves the focus ring between sliders, left/right adjusts and repeats while held, Start still opens How to play, B closes the panel.
 - **Keep going:** a fixture wins a quick run; carry on by key, gamepad and touch, and check which table each result lands in.
 
 It doesn't measure frame rate on a real device: headless runs use software GL.
