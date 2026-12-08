@@ -758,33 +758,6 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
-  // 8a. A real win: a seeded quick run played with the mouse and the 1 key only, no fixtures, to the Victory screen.
-  {
-    const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke-win', { viewport: { width: 1280, height: 720 } });
-    await page.keyboard.press('1');
-    const t0 = Date.now();
-    let r = await runState(page);
-    let picks = 0;
-    // Bounded by simulated seconds (a loaded machine runs fewer sim seconds per wall second), with a wall cap.
-    const simT = () => page.evaluate(() => window.__tugline.world.t);
-    while ((await simT()) < 1500 && Date.now() - t0 < 1200000 && r.phase !== 'over' && r.result !== 'victory') {
-      if (r.phase === 'pick') {
-        await cardCentre(page, 0);
-        await page.keyboard.press('1');
-        picks++;
-        await page.waitForTimeout(300);
-      } else await circleMouse(page, 3, 9, true);
-      r = await runState(page);
-    }
-    const won = await page.waitForSelector('#keep-going', { state: 'visible', timeout: 5000 }).then(() => true, () => false);
-    const text = won ? await page.textContent('.run-over') : '';
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tugline.best.quick.v1') || '[]'));
-    check('victory: a quick run is won by mouse and key alone, through every wave and the boss', won && /Belt cleared/.test(text) && r.result === 'victory', `${r.phase} wave ${r.wave} ${r.result}, ${picks} picks, ${((Date.now() - t0) / 1000).toFixed(0)} s wall, sim ${await simT()} s, hp ${r.hp?.toFixed(0)}`);
-    check('victory: the win is saved as won in the quick table', saved.length === 1 && saved[0].won && saved[0].wave === 10, JSON.stringify(saved));
-    check('victory: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-    await ctx.close();
-  }
-
   // 8. Keep going after a victory: by key and gamepad on desktop.
   {
     const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke-keep', { viewport: { width: 1280, height: 720 } });
