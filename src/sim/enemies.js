@@ -68,6 +68,12 @@ export function spawnEnemy(w, type, x, y, { hpMul = 1 } = {}) {
     hp: T.hp * hpMul,
     maxHp: T.hp * hpMul,
     stun: 0,
+    kind: type,
+    label: T.name.toLowerCase(),
+    grabbable: type !== 'mine' && type !== 'boss', // while stunned, Grab can latch it (grab.js)
+    held: false,
+    thrown: 0,
+    ignoreHead: 0,
     knocked: 0,
     batted: 0,
     state: 'approach',
@@ -101,11 +107,13 @@ export function tickEnemies(w, dt) {
     e.stun = Math.max(0, e.stun - dt);
     e.knocked = Math.max(0, e.knocked - dt);
     e.batted = Math.max(0, e.batted - dt);
+    e.thrown = Math.max(0, e.thrown - dt);
+    e.ignoreHead = Math.max(0, e.ignoreHead - dt);
     if (e.cool > 0) e.cool -= dt;
     if (e.flail && e.flail.head.cool > 0) e.flail.head.cool -= dt;
     e.fx = 0;
     e.fy = 0;
-    if (e.stun > 0) continue;
+    if (e.stun > 0 || e.held) continue;
     const dx = s.x - e.x;
     const dy = s.y - e.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -203,7 +211,7 @@ export function substepEnemies(w, h) {
   const p = w.p;
   const live = w.enemies.filter((e) => !e.dead);
   for (const e of live) {
-    if (e.stun > 0) continue;
+    if (e.stun > 0 || e.held) continue;
     e.ax += e.fx * e.im;
     e.ay += e.fy * e.im;
   }
@@ -221,7 +229,7 @@ export function substepEnemies(w, h) {
     }
   }
   for (const e of live) {
-    integrate(e, h, ENEMY_TYPES[e.type].damp);
+    if (!e.held) integrate(e, h, ENEMY_TYPES[e.type].damp); // a held enemy rides the head (grab.js)
     if (e.flail) flailIntegrate(e.flail, h, p);
   }
   for (const sh of w.shots) integrate(sh, h, 0);
@@ -230,7 +238,7 @@ export function substepEnemies(w, h) {
     for (const e of live) if (e.flail) flailConstrain(e.flail, 1);
     for (const fl of w.extraFlails) flailConstrain(fl, p.chainStiff ?? 1);
   }
-  collideRun(w, h, live);
+  collideRun(w, h, live.filter((e) => !e.held));
 }
 
 function setVel(b, vx, vy, h) {
@@ -357,7 +365,7 @@ function collideRun(w, h, live) {
     if (e.dead) continue;
     // The player's head(s) against the enemy hull.
     for (const hd of heads) {
-      const n = contact(hd, e);
+      const n = e.ignoreHead > 0 ? null : contact(hd, e);
       if (!n) continue;
       const vn = resolve(hd, e, n, h, p.restitution);
       if (vn <= 0 || (hd.cool || 0) > 0) continue;
@@ -431,10 +439,18 @@ function collideRun(w, h, live) {
         explode(w, a.type === 'mine' ? a : b, true);
         continue;
       }
-      if (vn > p.dmgV0 && (a.knocked > 0 || b.knocked > 0) && (a.cool || 0) <= 0 && (b.cool || 0) <= 0) {
+      const ta = a.thrown > 0;
+      const tb = b.thrown > 0;
+      if (vn > p.dmgV0 && (ta || tb || a.knocked > 0 || b.knocked > 0) && (a.cool || 0) <= 0 && (b.cool || 0) <= 0) {
         a.cool = b.cool = 0.15;
         const x = a.x + n.nx * a.r;
         const y = a.y + n.ny * a.r;
+        if (ta || tb) {
+          // A thrown enemy hits like thrown salvage: its own mass and the closing speed, and it isn't hurt itself.
+          if (ta) damageEnemy(w, b, impactDamage(a.m, vn, p), { vn, x, y, nx: n.nx, ny: n.ny, h });
+          if (tb) damageEnemy(w, a, impactDamage(b.m, vn, p), { vn, x, y, nx: -n.nx, ny: -n.ny, h });
+          continue;
+        }
         damageEnemy(w, a, impactDamage(b.m, vn, p), { vn, x, y, nx: -n.nx, ny: -n.ny, h });
         damageEnemy(w, b, impactDamage(a.m, vn, p), { vn, x, y, nx: n.nx, ny: n.ny, h });
       }

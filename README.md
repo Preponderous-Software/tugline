@@ -38,6 +38,7 @@ The start screen offers **Start run** (key **1**), **Endless** (**2**) and **San
 - **Grab salvage.** Scrap plates (0.4 kg), fuel tanks (1.2 kg) and dead satellites (2.5 kg) drift around the arena. A dashed blue ring shows one is in reach of your head. Grab it and it becomes your weapon: a satellite hits more than five times as hard as the bare head (up to the cap per hit) but drags the tug around, while a scrap plate stays quick.
 - **Throw it.** Press Grab again and it flies off at the speed it was swinging. It damages any hulk it hits in the sandbox, and any enemy it hits in a run (for 1.5 s after the throw), harder the heavier and faster it is. A fuel tank that hits one above 16 m/s bursts and splashes damage nearby.
 - **Throw and recall the head.** Press Grab with nothing in reach and the head comes off the chain and flies on by itself; it still hits things. You're unarmed until it's back. Hold Reel in (or press Grab again) to winch it home. The tug feels the pull.
+- **Grab a stunned enemy:** a hard hit (8+ damage) or a parry leaves an enemy stunned for a moment, shown by a white, pulsing ring and a GRAB tag. Press Grab with it in reach and it rides your head like salvage, for up to 1.6 s. Swing it, then press Grab again to throw it; it hurts what it hits by the same rule as thrown salvage. Mines and the Breaker can't be grabbed.
 - **Parry:** when your head meets an enemy head (or the sandbox sparring post's red one) above 8 m/s closing speed, both bounce off hard and are stunned for a moment.
 - **Gravity well:** a dead reactor core sits to the lower right of the arena. It pulls the tug, the chain and the head, so a swing that passes close bends round it and speeds up. Dashed rings mark where the pull reaches 6, 2.5 and 1.2 m/s².
 
@@ -77,8 +78,7 @@ There's no build step. You need a static server because ES modules don't load fr
 Planned, not built yet:
 
 1. **Feel pass.** Play with the [Tune sliders](docs/development.md#run-it) and settle the numbers.
-2. **Grab stunned enemies**, not just salvage.
-3. **Balance** runs and the Endless difficulty curve from real play.
+2. **Balance** runs and the Endless difficulty curve from real play.
 
 ## License
 

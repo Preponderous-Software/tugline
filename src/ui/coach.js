@@ -70,7 +70,7 @@ export function createCoach(root) {
     if (game === 'run' && world.run) {
       const r = world.run;
       const left = (world.enemies || []).filter((e) => !e.dead).length;
-      if (r.phase === 'fight' && left) show(`Wave ${r.wave}${r.endless ? '' : ` of ${r.waves}`}: ${left} ${left === 1 ? 'enemy' : 'enemies'} left`);
+      if (r.phase === 'fight' && left) show(`Wave ${r.wave}${r.endless ? '' : ` of ${r.waves}`}: ${left} ${left === 1 ? 'enemy' : 'enemies'} left${r.wave === 1 ? '. Grab a stunned one and throw it' : ''}`);
       else show('');
       return;
     }

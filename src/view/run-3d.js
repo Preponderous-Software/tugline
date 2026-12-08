@@ -165,6 +165,10 @@ export function createRunMeshes(scene) {
         m.hp.geometry = new THREE.RingGeometry(e.r + 0.25, e.r + 0.42, 40, 1, Math.PI / 2, Math.PI * 2 * hpk);
       }
       m.stun.visible = e.stun > 0 && e.type !== 'mine';
+      // Grabbable (stunned, not already held): the ring turns white and pulses.
+      const grabbable = m.stun.visible && e.grabbable && !e.held;
+      m.stun.material.color.setHex(grabbable ? 0xffffff : 0x7fd8ff);
+      m.stun.scale.setScalar(e.r + 0.7 + (grabbable ? 0.25 * (1 + Math.sin(world.t * 18)) / 2 : 0));
       // Telegraphs: skiff lining up a charge, turret about to fire, armed mine.
       let tele = 0;
       if (e.type === 'skiff' && (e.state === 'aim' || e.state === 'charge')) tele = 1;

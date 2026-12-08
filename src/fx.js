@@ -84,7 +84,10 @@ export function onEvent(fx, e) {
       break;
     case 'grab':
     case 'latch':
-      fx.rings.push({ x: e.x, y: e.y, life: 0.25, max: 0.25, size: 1.5, color: 'cool' });
+      fx.rings.push({ x: e.x, y: e.y, life: e.enemy ? 0.35 : 0.25, max: e.enemy ? 0.35 : 0.25, size: e.enemy ? 3 : 1.5, color: 'cool' });
+      break;
+    case 'release-enemy':
+      fx.rings.push({ x: e.x, y: e.y, life: 0.2, max: 0.2, size: 1.5, color: 'cool' });
       break;
     case 'throw':
     case 'release':

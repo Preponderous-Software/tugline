@@ -41,6 +41,7 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 - **Grab, in both views:** fly to salvage, grab it, swing and throw it, throw the head, and reel until it re-latches.
 - **2D view:** three.js must never be requested.
 - **iPhone 13 emulation:** touch drags sent through Chrome DevTools, the reel buttons and Grab.
+- **Grab a stunned enemy (2D, with `?quick=1`):** a fixture stuns a skiff in reach; Space latches it, Space again throws it.
 - **Runs and Endless** (with `?quick=1`): start by click, key and touch tap, clear waves, pick upgrades, end a run and check the best table, then go back to the sandbox.
 - **Keep going:** a fixture wins a quick run; carry on by key, gamepad and touch, and check which table each result lands in.
 
