@@ -706,6 +706,53 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 7b. The Tune panel by gamepad: d-pad up/down picks a slider, left/right adjusts it (hold repeats).
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?tune=1', { viewport: { width: 1280, height: 720 } });
+    await enterSandbox(page);
+    await page.evaluate(() => {
+      window.__held = new Set();
+      navigator.getGamepads = () => [{ connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: window.__held.has(i), value: 0 })) }];
+    });
+    const hold = async (i, ms = 120) => {
+      await page.evaluate((b) => window.__held.add(b), i);
+      await page.waitForTimeout(ms);
+      await page.evaluate((b) => window.__held.delete(b), i);
+      await page.waitForTimeout(80);
+    };
+    const tuneState = () =>
+      page.evaluate(() => ({ focus: document.querySelector('.tune label.padfocus input')?.dataset.key, mass: window.__tugline.world.p.headMass, len: window.__tugline.world.len, open: !document.querySelector('.tune').hidden, help: !!document.querySelector('.help:not([hidden])') }));
+    await page.click('#tune-btn');
+    await page.waitForTimeout(150);
+    await hold(13); // down: first press focuses the second slider
+    let t = await tuneState();
+    check('tune pad: d-pad down moves the focus ring to the next slider', t.focus === 'chainLength', JSON.stringify(t));
+    await hold(12);
+    t = await tuneState();
+    check('tune pad: d-pad up moves it back', t.focus === 'headMass', JSON.stringify(t));
+    await snap(page, { path: path.join(OUT, 'tune-pad-focus.png') });
+    const m0 = t.mass;
+    await hold(15);
+    t = await tuneState();
+    check('tune pad: right raises the focused slider by one step', Math.abs(t.mass - (m0 + 0.05)) < 1e-6, `${m0} -> ${t.mass}`);
+    await hold(14);
+    t = await tuneState();
+    check('tune pad: left lowers it by one step', Math.abs(t.mass - m0) < 1e-6, `${m0} -> ${t.mass}`);
+    await hold(15, 1200);
+    t = await tuneState();
+    check('tune pad: holding right repeats', t.mass > m0 + 0.2, `${m0} -> ${t.mass}`);
+    check('tune pad: the panel stays open and How to play stays shut', t.open && !t.help, JSON.stringify(t));
+    await hold(9); // Start still opens How to play
+    t = await tuneState();
+    check('tune pad: Start still opens How to play', t.help, JSON.stringify(t));
+    await hold(9);
+    await hold(1); // B closes the panel
+    t = await tuneState();
+    check('tune pad: B closes the panel', !t.open && !t.help, JSON.stringify(t));
+    check('tune pad: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
   // 8. Keep going after a victory: by key and gamepad on desktop.
   {
     const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke-keep', { viewport: { width: 1280, height: 720 } });
