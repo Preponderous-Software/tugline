@@ -107,6 +107,20 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   .run-banner { top: 16%; }
 }
 
+/* Short portrait phones (320x568): the results screen has to fit without scrolling, so tighten it. */
+@media (max-height: 680px) and (orientation: portrait) {
+  .run-screen { gap: 6px; padding-top: max(60px, env(safe-area-inset-top)); padding-bottom: 12px; }
+  .run-screen h1 { font-size: 32px; }
+  .run-screen .score { font-size: 44px; margin: 0; }
+  .run-screen .best-line { margin: 0; }
+  .run-actions { margin-top: 4px; gap: 8px; }
+  .big { min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
+  .big b { font-size: 19px; }
+  .run-over .table { margin-top: 2px; }
+  .run-over .table li { padding: 2px 10px; font-size: 14px; }
+  .run-over .table li:nth-child(n + 4):not(.me) { display: none; }
+}
+
 /* A phone on its side: everything shorter, so titles aren't cut off and the arena shows above the cards. */
 @media (max-height: 500px) and (min-width: 641px) {
   .run-screen { gap: 6px; padding-top: max(60px, env(safe-area-inset-top)); padding-bottom: 12px; }
