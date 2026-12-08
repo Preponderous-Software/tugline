@@ -120,6 +120,11 @@ export function playEvent(e) {
     case 'release':
       tone('triangle', 520, 260, 0.12, 0.12);
       break;
+    case 'shot':
+      // Turret muzzle: a short falling zap, quiet so a volley doesn't drown the hits.
+      tone('square', 900, 260, 0.1, 0.08);
+      noiseBurst(0.04, 0.1, 3000);
+      break;
     case 'burst':
       tone('sawtooth', 120, 25, 0.7, 0.4);
       noiseBurst(0.6, 0.7, 3000);

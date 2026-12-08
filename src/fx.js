@@ -73,6 +73,12 @@ export function onEvent(fx, e) {
     case 'clank':
       burst(fx, e.x, e.y, 4, 4);
       break;
+    case 'shot':
+      // Turret muzzle flash: a few sparks and a small pink-cool ring, no shake.
+      burst(fx, e.x, e.y, 6, 5, 0, 0, 0);
+      fx.rings.push({ x: e.x, y: e.y, life: 0.2, max: 0.2, size: 1.4, color: 'cool' });
+      bloom(fx, e.x, e.y, 0.3);
+      break;
     case 'respawn':
       fx.rings.push({ x: e.x, y: e.y, life: 0.5, max: 0.5, size: 2.5, color: 'cool' });
       break;
