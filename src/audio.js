@@ -114,6 +114,7 @@ export function playEvent(e) {
     case 'grab':
     case 'latch':
       tone('square', 300, 520, 0.07, 0.12);
+      if (e.enemy) tone('sawtooth', 140, 70, 0.14, 0.14); // a heavier catch for a live enemy
       break;
     case 'throw':
     case 'release':

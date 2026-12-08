@@ -142,7 +142,7 @@ export function createHud(root) {
   /** Everything that can carry a tag: { id, x, y, r, name, hp (0..1 or null) }. */
   function taggable(world) {
     const out = [];
-    for (const e of world.enemies || []) if (!e.dead) out.push({ id: e.id, x: e.x, y: e.y, r: e.r, name: ENEMY_NAMES[e.type] || e.type, hp: e.hp / e.maxHp, foe: true });
+    for (const e of world.enemies || []) if (!e.dead) out.push({ id: e.id, x: e.x, y: e.y, r: e.r, name: (ENEMY_NAMES[e.type] || e.type) + (e.stun > 0 && e.grabbable && !e.held ? ' · grab' : ''), hp: e.hp / e.maxHp, foe: true });
     for (const d of world.dummies || []) if (!d.dead) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: 'Hulk (practice)', hp: d.hp / world.p.dummyHp });
     const held = world.grab?.held;
     for (const d of world.debris || []) if (!d.gone && d !== held) out.push({ id: d.id, x: d.x, y: d.y, r: d.r, name: cap(d.label) + ' · grab', hp: null, salvage: true, target: d === world.grab?.target });

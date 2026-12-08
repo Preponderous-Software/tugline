@@ -129,6 +129,21 @@ export function drawRunBodies(ctx, world, fx, X, Y, u) {
       ctx.lineWidth = 2;
       circle(ctx, x, y, r + 0.6 * u);
       ctx.stroke();
+      if (e.grabbable && !e.held) {
+        // Grabbable: a spinning dashed ring and a GRAB tag, so it reads as "take this one".
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([0.5 * u, 0.35 * u]);
+        ctx.lineDashOffset = -t * 6 * u;
+        circle(ctx, x, y, r + 0.95 * u);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(10, 0.55 * u)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('GRAB', x, y - r - 1.2 * u);
+      }
     }
   }
 
