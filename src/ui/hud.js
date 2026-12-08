@@ -56,9 +56,11 @@ export function createHud(root) {
 
   const numbers = []; // { el, x, y, age }
   let toastTimer = 0;
+  const lowToast = window.matchMedia('(max-width: 560px) and (orientation: portrait)'); // a phone held upright
 
   function say(text, seconds = 3) {
     toast.textContent = text;
+    toast.classList.toggle('low', lowToast.matches);
     toast.classList.add('show');
     toastTimer = seconds;
   }
@@ -95,7 +97,7 @@ export function createHud(root) {
     while (numbers.length && numbers[0].age > 0.9) numbers.shift().el.remove();
 
     if (toastTimer > 0) {
-      keepBelow(toast, ['.coach.show', '.owned:not([hidden])']);
+      if (!toast.classList.contains('low')) keepBelow(toast, ['.coach.show', '.owned:not([hidden])']);
       toastTimer -= dt;
       if (toastTimer <= 0) toast.classList.remove('show');
     }
@@ -197,12 +199,13 @@ export function createHud(root) {
       // Salvage keeps off everything already placed; other tags only off other tags.
       const blocker = () => taken.find((t) => (o.salvage || !t.hull) && overlaps(box, t));
       let t = blocker();
-      // Enemy and hulk tags step down past each other; salvage tags are simply left out.
-      for (let i = 0; t && !o.salvage && i < 4; i++, t = blocker()) {
+      // Enemy and hulk tags step down past each other (twice at most, so a tag stays near its owner);
+      // a tag that still collides is left out, and the nearer one (placed first) keeps its name.
+      for (let i = 0; t && !o.salvage && i < 2; i++, t = blocker()) {
         box.bottom += t.bottom - box.top;
         box.top = t.bottom;
       }
-      const show = !t || o.foe; // an enemy is always named
+      const show = !t;
       el.style.visibility = show ? '' : 'hidden';
       el.style.transform = `translate(${at.sx}px, ${box.top}px) translate(-50%, 0)`;
       if (!show) continue;

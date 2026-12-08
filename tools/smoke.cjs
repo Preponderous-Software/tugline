@@ -770,6 +770,28 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 9. The smallest phone (320x568, 2D): the End run confirmation fits on one line, and the results screen needs no scroll.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=tiny', { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+    await page.tap('#start-run');
+    await page.waitForTimeout(400);
+    await page.tap('#menu-btn');
+    const chips = await page.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const c = r('menu-btn');
+      const tops = [...document.querySelectorAll('.corner .chip')].filter((e) => e.offsetHeight).map((e) => Math.round(e.getBoundingClientRect().top));
+      return { left: c.left, h: c.height, rows: new Set(tops).size, text: document.getElementById('menu-btn').textContent };
+    });
+    check('tiny phone: the End run confirmation and the other chips fit on one row inside the screen', chips.left >= 0 && chips.h <= 48 && chips.rows === 1 && /Tap again/.test(chips.text), JSON.stringify(chips));
+    await snap(page, { path: path.join(OUT, 'tiny-phone-confirm.png') });
+    await winRun(page);
+    const sc = await page.evaluate(() => { const o = document.querySelector('.run-over'); return { scroll: o.scrollHeight, client: o.clientHeight }; });
+    check('tiny phone: the results screen fits without scrolling', sc.scroll <= sc.client, JSON.stringify(sc));
+    await snap(page, { path: path.join(OUT, 'tiny-phone-victory.png') });
+    check('tiny phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
   await browser.close();
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed; screenshots in ${OUT}`);

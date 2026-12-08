@@ -42,7 +42,10 @@ export function createCanvasView(container) {
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
-    cam.ppm = Math.min(w, h) / 34;
+    // Phones: show about what the 3D view does (22 m across a portrait screen, ~26 m tall on
+    // a landscape one), so enemies are not smaller in 2D. Larger screens keep 34 m on the short side.
+    const small = Math.min(w, h) < 600;
+    cam.ppm = small ? (h > w ? w / 22 : h / 26) : Math.min(w, h) / 34;
   }
   resize();
 

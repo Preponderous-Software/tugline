@@ -367,7 +367,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     let used = 0;
     // HUD pieces along the top that a pointer must not hide under, highest first.
     const boxOf = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-    const hudBoxes = ['.corner', '.coach.show', '.owned:not([hidden])', '.toast.show']
+    const hudBoxes = ['.corner', '.coach.show', '.owned:not([hidden])', '.toast.show:not(.low)']
       .map(boxOf)
       .filter((r) => r?.height)
       .sort((a, b) => a.top - b.top);
@@ -402,7 +402,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
 
   function update(dt, view) {
     if (bannerT > 0) {
-      keepBelow(banner, ['.coach.show', '.owned:not([hidden])', '.toast.show'], banner.firstChild);
+      keepBelow(banner, ['.coach.show', '.owned:not([hidden])', '.toast.show:not(.low)'], banner.firstChild);
       bannerT -= dt;
       if (bannerT <= 0) banner.classList.remove('show');
     } else if (hintDue) {
