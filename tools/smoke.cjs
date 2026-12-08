@@ -554,6 +554,34 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 5a. Grab a stunned enemy (2D view): Space latches it, Space again throws it.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=smoke-grab', { viewport: { width: 1280, height: 720 } });
+    await page.keyboard.press('1');
+    await page.waitForTimeout(400);
+    await page.evaluate(async () => {
+      const { spawnEnemy } = await import('./src/sim/enemies.js');
+      const w = window.__tugline.world;
+      for (const e of w.enemies) e.dead = true;
+      const e = spawnEnemy(w, 'skiff', w.head.x + 1.9, w.head.y);
+      e.px = e.x;
+      e.py = e.y;
+      e.stun = 30; // stays dazed for the test
+      window.__stunned = e;
+    });
+    await page.waitForFunction(() => window.__tugline.world.grab.target === window.__stunned, null, { timeout: 5000 }).catch(() => {});
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.__tugline.world.grab.held === window.__stunned, null, { timeout: 5000 }).catch(() => {});
+    const held = await page.evaluate(() => ({ held: window.__tugline.world.grab.held === window.__stunned, flag: window.__stunned.held, enemyGrabs: window.__tugline.world.stats.enemyGrabs }));
+    check('stunned grab: Space latches a stunned enemy in reach', held.held && held.flag && held.enemyGrabs === 1, JSON.stringify(held));
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.__tugline.world.grab.held === null, null, { timeout: 5000 }).catch(() => {});
+    const thrown = await page.evaluate(() => ({ held: window.__stunned.held, thrown: window.__stunned.thrown > 0, throws: window.__tugline.world.stats.throws }));
+    check('stunned grab: Space again throws it', !thrown.held && thrown.thrown && thrown.throws === 1, JSON.stringify(thrown));
+    check('stunned grab: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
   // 5b. Endless: its own button and key, waves with no total, its own best table, Run again stays endless.
   {
     const { ctx, page, errors } = await open(browser, BASE + '?quick=1&seed=smoke-endless', { viewport: { width: 1280, height: 720 } });
