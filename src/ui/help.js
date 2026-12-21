@@ -33,7 +33,7 @@ const CONTROLS = {
 const KEY = [
   ['#ffa040', 'Your tug and its head. Only fast hits from the head do damage.'],
   ['#c8a050', 'Hulks: practice targets. They break and come back.'],
-  ['#8f949a', 'Salvage (tanks, satellites, scrap): grab it and it becomes your head.'],
+  ['#8f949a', 'Salvage (tanks, satellites, scrap): grab it and it becomes your head. Smashed enemies leave more, for 20 s.'],
   ['#e04040', 'Enemies in a run. Their name and health show when you are close.'],
   ['#7fd8ff', 'A stunned enemy (blue ring, GRAB): grab it, swing it and throw it into the others.'],
   ['#ff6a20', 'Gravity well: bends your swing. Dashed rings show its pull.'],

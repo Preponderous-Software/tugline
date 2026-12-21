@@ -23,6 +23,9 @@ export const GRAB_DEFAULTS = Object.freeze({
   grabEnemyHoldMs: 1600, // a grabbed enemy slips free after this long if it isn't thrown
   grabEnemyDazeMs: 450, // it stays dazed (no steering) this long after being thrown or slipping free
   debrisRespawn: 8, // s before a burst fuel tank is replaced
+  wreckLife: 20, // s a smashed enemy's salvage stays on the loose before it's gone
+  wreckFade: 2, // s of blinking before it goes
+  wreckCap: 16, // loose wreckage pieces at once; past this the oldest starts fading
   tankBurstV: 16, // m/s closing speed that bursts a thrown fuel tank
   tankBurstDmg: 25, // splash damage at the centre of a burst
   tankBurstR: 3.5, // m

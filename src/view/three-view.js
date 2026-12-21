@@ -3,6 +3,7 @@
 // from the +z side, so screen-down matches world +y in both views.
 import * as THREE from 'three';
 import { heat } from '../fx.js';
+import { wreckBlink } from '../sim/debris.js';
 import { createRunMeshes } from './run-3d.js'; // run mode: enemies, shots, twin head
 
 const ORANGE = 0xffa040;
@@ -474,8 +475,13 @@ export function createThreeView(container) {
   const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d3a5c, metalness: 0.7, roughness: 0.3, emissive: 0x0a2440, emissiveIntensity: 0.6 });
   const foilMat = new THREE.MeshStandardMaterial({ color: 0xc9b98a, metalness: 0.8, roughness: 0.35 });
   const scrapMat = new THREE.MeshStandardMaterial({ color: 0x8f949a, metalness: 0.7, roughness: 0.5, flatShading: true });
+  const wreckHeadMat = new THREE.MeshStandardMaterial({ color: 0x4a2a24, metalness: 0.6, roughness: 0.45, flatShading: true });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x5c6168, metalness: 0.75, roughness: 0.4 });
+  // Wreckage ids restart with each world, so the key also carries the kind and size.
+  const debrisKey = (d) => d.id + ':' + d.kind + ':' + d.r;
   function debrisMesh(d) {
-    let g = salvage.get(d.id);
+    const key = debrisKey(d);
+    let g = salvage.get(key);
     if (g) return g;
     g = new THREE.Group();
     const r = d.r;
@@ -495,12 +501,21 @@ export function createThreeView(container) {
       const dish = new THREE.Mesh(new THREE.ConeGeometry(r * 0.25, r * 0.2, 10, 1, true), foilMat);
       dish.position.y = r * 0.4;
       g.add(dish);
+    } else if (d.kind === 'head') {
+      g.add(new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), wreckHeadMat));
+    } else if (d.kind === 'barrel') {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.32, r * 0.4, r * 2, 12), barrelMat);
+      tube.rotation.z = Math.PI / 2;
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.48, r * 0.48, r * 0.3, 12), scrapMat);
+      ring.rotation.z = Math.PI / 2;
+      ring.position.x = -r * 0.7;
+      g.add(tube, ring);
     } else {
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, r * 0.12, 5), scrapMat);
       g.add(plate);
     }
     scene.add(g);
-    salvage.set(d.id, g);
+    salvage.set(key, g);
     return g;
   }
   const reachRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color: COOL, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
@@ -652,12 +667,21 @@ export function createThreeView(container) {
     // GRAB HOOK: debris, and a ring on whatever the head could grab right now.
     // As with hulks, first hide what an earlier world left behind.
     for (const g of salvage.values()) g.visible = false;
+    const seen = new Set();
     for (const d of world.debris || []) {
       const g = debrisMesh(d);
-      g.visible = !d.gone;
+      seen.add(debrisKey(d));
+      g.visible = !d.gone && !wreckBlink(d, world.p.wreckFade);
       if (!g.visible) continue;
       g.position.set(d.x, 0.3, d.y);
       g.rotation.set(0.35, -d.a, 0);
+    }
+    // Wreckage that's gone for good: free its meshes (the shared materials stay).
+    for (const [key, g] of salvage) {
+      if (key[0] !== 'w' || seen.has(key)) continue;
+      scene.remove(g);
+      g.traverse((o) => o.geometry?.dispose());
+      salvage.delete(key);
     }
     reachRing.visible = !!grab.target;
     if (grab.target) {
