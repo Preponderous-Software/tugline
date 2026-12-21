@@ -65,8 +65,9 @@ export function createCanvasView(container) {
     const k = 1 - Math.exp(-dt * 4);
     // Kill cam (src/killcam.js): lean toward the wreck and zoom in a little.
     const lean = cine?.k || 0;
-    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * lean : 0);
-    const ty = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * lean : 0);
+    const pull = lean * KILLCAM.lean;
+    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
+    const ty = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
     const kk = lean > 0 ? Math.max(k, 1 - Math.exp(-dt * 10)) : k;
     cam.x += (tx - cam.x) * kk;
     cam.y += (ty - cam.y) * kk;
