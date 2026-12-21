@@ -835,6 +835,31 @@ async function grabFlow(page, label, shot) {
     const y1 = await page.evaluate(() => window.__tugline.world.versus.p2.y);
     check(`versus (${view}): S flies player 2 down the screen`, y1 - y0 > 1, `${y0} -> ${y1}`);
     await snap(page, { path: path.join(OUT, `versus-${view}.png`) });
+    // Past the camera's widest zoom a tug drifts off the edge: an arrow in its colour points at it.
+    const near = await page.evaluate(() => [...document.querySelectorAll('.ptr')].filter((e) => e.style.display !== 'none').length);
+    // Portrait phone: the camera's widest zoom no longer fits two tugs far apart side by side.
+    // Shift P2 and its whole chain 10 m right (inside the arena), look, then put everything back.
+    const shiftP2 = (d) => page.evaluate((d) => { const v = window.__tugline.world.versus; for (const b of [v.p2, ...v.flail.nodes]) { b.x += d; b.px += d; } }, d);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shiftP2(10);
+    await page.waitForTimeout(150);
+    const far = await page.evaluate(() => {
+      const shown = (t) => [...document.querySelectorAll(`.ptr[data-type='${t}']`)].find((e) => e.style.display !== 'none');
+      const p2 = shown('p2');
+      const r = p2?.getBoundingClientRect();
+      return { p2: !!p2, right: r ? r.left > innerWidth / 2 : false };
+    });
+    check(`versus (${view}): no arrows while both tugs are on screen, a blue arrow at the right edge once P2 is far off`, near === 0 && far.p2 && far.right, JSON.stringify({ near, far }));
+    await snap(page, { path: path.join(OUT, `versus-pointer-${view}.png`) });
+    await shiftP2(-10);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(150);
+    if (view === '2d') {
+      await page.keyboard.press('h');
+      const help = await page.textContent('.help');
+      check('versus: How to play has the Versus and player 2 lines', /Versus/.test(help) && /W A S D to fly, Q to reel in/.test(help) && /second pad/.test(help), help.slice(0, 120));
+      await page.keyboard.press('h');
+    }
     // Three rounds, each ended by emptying player 2's hull.
     for (let r = 0; r < 3; r++) {
       await page.waitForFunction(() => window.__tugline.world.versus.phase === 'fight', null, { timeout: 15000 });

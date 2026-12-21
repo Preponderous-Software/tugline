@@ -30,6 +30,15 @@ const CONTROLS = {
   ],
 };
 
+// Versus is the same for every input: player 1 keeps the controls above, player 2 gets these.
+const VERSUS = [
+  ['4 on the menu', 'Versus: two players on one screen, best of 5. Knock the other tug out with your head.'],
+  ['Player 1', 'the controls above (mouse, touch or the first pad)'],
+  ['Player 2: second pad', 'left stick to fly, RT / LT to reel in / let out'],
+  ['Player 2: keyboard', 'W A S D to fly, Q to reel in, E to let out'],
+  ['Arrows at the edge', 'point at a tug that is off screen (orange P1, blue P2)'],
+];
+
 const KEY = [
   ['#ffa040', 'Your tug and its head. Only fast hits from the head do damage.'],
   ['#c8a050', 'Hulks: practice targets. They break and come back.'],
@@ -58,6 +67,8 @@ export function createHelp(root, chip, { getMode, onToggle }) {
       <p class="goal">Swing the heavy head on your chain and smash things with it. The faster it is moving when it hits, the more damage it does.</p>
       <h3>Controls</h3>
       <dl>${CONTROLS[mode].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <h3>Versus</h3>
+      <dl class="versus">${VERSUS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>What you're looking at</h3>
       <ul class="key">${KEY.map(([c, t]) => `<li><span class="sw" style="background:${c}"></span>${t}</li>`).join('')}</ul>
       <p class="tip">Tip: reel in mid-swing to spin the head faster, like a skater pulling in their arms.</p>

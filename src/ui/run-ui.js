@@ -1,5 +1,5 @@
 // Run-mode UI: the start screen, wave banners, the 1-of-3 upgrade cards, the game-over screen,
-// off-screen enemy pointers and the local best-score table. Everything else stays contextual:
+// off-screen pointers (enemies, or the tugs in versus) and the local best-score table. Everything else stays contextual:
 // HP is the ring around the tug (drawn by the views), the wave number is a brief banner.
 //
 // URL params (tests and sharing): ?seed=<text> overrides the daily seed; ?quick=1 shortens waves.
@@ -429,10 +429,16 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     score.querySelector('.mid').textContent = `Round ${Math.min(v.round, v.rounds)}`;
   }
 
+  // What the edge arrows point at: live enemies in a run, both tugs in versus (the camera
+  // frames them both, but past its widest zoom they drift off the edges).
+  function pointerTargets(w, game) {
+    if (game === 'run') return (w.enemies || []).filter((e) => !e.dead);
+    if (game === 'versus' && w.versus) return [{ x: w.ship.x, y: w.ship.y, type: 'p1' }, { x: w.versus.p2.x, y: w.versus.p2.y, type: 'p2' }];
+    return [];
+  }
+
   const ptrPool = [];
-  function updatePointers(view) {
-    const w = getWorld();
-    const list = (w.enemies || []).filter((e) => !e.dead);
+  function updatePointers(view, list) {
     const W = window.innerWidth;
     const H = window.innerHeight;
     const m = 28;
@@ -492,7 +498,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       else if (overTimer <= 0 && lastResult) showOver();
     }
     if (!score.hidden) updateScore(getWorld().versus);
-    if (view && document.body.dataset.game === 'run') updatePointers(view);
+    const targets = view ? pointerTargets(getWorld(), document.body.dataset.game) : [];
+    if (targets.length) updatePointers(view, targets);
     else if (ptrPool.length) for (const p of ptrPool) p.style.display = 'none';
     pollPad();
     const screen = !over.hidden ? 'over' : !cards.hidden ? 'cards' : '';
