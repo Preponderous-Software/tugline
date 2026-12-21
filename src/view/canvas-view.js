@@ -1,6 +1,7 @@
 // 2D fallback view: top-down canvas drawing of the same world. Never loads three.js.
 import { heat } from '../fx.js';
 import { wreckBlink } from '../sim/debris.js';
+import { KILLCAM } from '../killcam.js';
 import { drawRunBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
 
 /** A pre-rendered radial glow in one colour, drawn scaled with drawImage (no per-frame gradients). */
@@ -23,7 +24,7 @@ export function createCanvasView(container) {
   canvas.className = 'view';
   container.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  const cam = { x: 0, y: 0, ppm: 20 };
+  const cam = { x: 0, y: 0, ppm: 20, base: 20 };
   let w = 1;
   let h = 1;
   let dpr = 1;
@@ -46,7 +47,7 @@ export function createCanvasView(container) {
     // Phones: show about what the 3D view does (22 m across a portrait screen, ~26 m tall on
     // a landscape one), so enemies are not smaller in 2D. Larger screens keep 34 m on the short side.
     const small = Math.min(w, h) < 600;
-    cam.ppm = small ? (h > w ? w / 22 : h / 26) : Math.min(w, h) / 34;
+    cam.base = cam.ppm = small ? (h > w ? w / 22 : h / 26) : Math.min(w, h) / 34;
   }
   resize();
 
@@ -58,12 +59,18 @@ export function createCanvasView(container) {
   const X = (x) => (x - cam.x) * cam.ppm + w / 2;
   const Y = (y) => (y - cam.y) * cam.ppm + h / 2;
 
-  function render(world, fx, dt) {
+  function render(world, fx, dt, cine = null) {
     if (Math.min(window.devicePixelRatio || 1, 2) !== dpr) resize(); // a move between screens may fire no resize event
     const s = world.ship;
     const k = 1 - Math.exp(-dt * 4);
-    cam.x += (s.x * 0.7 - cam.x) * k;
-    cam.y += (s.y * 0.7 - cam.y) * k;
+    // Kill cam (src/killcam.js): lean toward the wreck and zoom in a little.
+    const lean = cine?.k || 0;
+    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * lean : 0);
+    const ty = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * lean : 0);
+    const kk = lean > 0 ? Math.max(k, 1 - Math.exp(-dt * 10)) : k;
+    cam.x += (tx - cam.x) * kk;
+    cam.y += (ty - cam.y) * kk;
+    cam.ppm = cam.base * (1 + KILLCAM.zoom * lean);
     const ox = fx.shake.x * cam.ppm * 0.6;
     const oy = fx.shake.y * cam.ppm * 0.6;
 

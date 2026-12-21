@@ -2,6 +2,7 @@ import { createWorld, step, applyParam } from './sim/world.js';
 import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
 import { unlockAudio, playEvent } from './audio.js';
 import { createInput } from './input.js';
+import { createKillCam, finisher } from './killcam.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
@@ -28,6 +29,9 @@ function sandboxWorld() {
 }
 let world = sandboxWorld();
 const fx = createFx();
+const killCam = createKillCam();
+let lastBars = '0.00';
+let held = []; // run-UI events (wave cleared, run over) waiting for the kill cam to finish
 const hud = createHud(app);
 let view = null;
 
@@ -89,6 +93,8 @@ runUi = createRunUi(app, {
   getWorld: () => world,
   setWorld: (w) => {
     world = w;
+    killCam.cancel();
+    held = [];
     Object.assign(fx, createFx()); // no sparks, rings or shake from the old world
   },
   sandboxWorld,
@@ -141,7 +147,9 @@ const perf = { frames: 0, time: 0 };
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (!help.isOpen) acc += dt; // paused while How to play is open
+  // Kill cam: slow motion feeds the fixed-step sim less time; it waits out any hitstop first.
+  const cine = help.isOpen ? killCam.update(0, true) : killCam.update(dt, world.hitstop > 0);
+  if (!help.isOpen) acc += dt * cine.scale; // paused while How to play is open
   const tick = 1 / world.p.hz;
   let n = 0;
   while (acc >= tick && n < 8) {
@@ -150,16 +158,27 @@ function frame(now) {
     n++;
   }
   if (n === 8) acc = 0;
+  const fin = world.run ? finisher(world.events) : null;
+  if (fin) killCam.trigger(fin.x, fin.y);
   for (const e of world.events) {
     fxEvent(fx, e);
     hud.onEvent(e);
     playEvent(e);
-    runUi.onEvent(e); // run mode
+    // The cards and the results screen wait until the kill cam has had its moment.
+    if (killCam.active && (e.type === 'cleared' || e.type === 'over')) held.push(e);
+    else runUi.onEvent(e); // run mode
   }
   world.events.length = 0;
-  fxUpdate(fx, world, dt);
+  if (held.length && !killCam.active) {
+    for (const e of held) runUi.onEvent(e);
+    held = [];
+  }
+  fxUpdate(fx, world, dt * cine.scale); // sparks and debris slow down too...
+  fx.trauma = Math.max(0, fx.trauma - dt * (1 - cine.scale) * 1.6); // ...but shake keeps its real-time decay
   if (view) {
-    view.render(world, fx, dt);
+    view.render(world, fx, dt, cine);
+    const bars = cine.k.toFixed(2);
+    if (bars !== lastBars) app.style.setProperty('--killcam', (lastBars = bars));
     hud.update(dt, view, input, world);
     coach.update(dt, world, input.state.mode);
     updateGrabBtn();
