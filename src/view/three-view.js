@@ -585,8 +585,9 @@ export function createThreeView(container) {
     // Camera follows the ship loosely, plus shake.
     // Kill cam (src/killcam.js): lean toward the wreck and move in a little.
     const lean = cine?.k || 0;
-    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * lean : 0);
-    const tz = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * lean : 0);
+    const pull = lean * KILLCAM.lean;
+    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
+    const tz = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
     const k = lean > 0 ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
     focus.x += (tx - focus.x) * k;
     focus.z += (tz - focus.z) * k;

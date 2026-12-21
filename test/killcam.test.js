@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createKillCam, finisher, KILLCAM } from '../src/killcam.js';
+import { createKillCam, finisher, waveDone, KILLCAM } from '../src/killcam.js';
+import { createWorld, step } from '../src/sim/world.js';
+import { createRun, startRun } from '../src/game/run.js';
+import { damageEnemy } from '../src/sim/enemies.js';
 
 const brk = (kind, x = 1, y = 2) => ({ type: 'break', enemy: true, kind, x, y });
 
@@ -50,4 +53,33 @@ test('Cancel stops the kill cam at once', () => {
   kc.cancel();
   assert.ok(!kc.active);
   assert.equal(kc.update(0.016).scale, 1);
+});
+
+test("The wave's last kill is a finisher in its own frame, before the clear event arrives", () => {
+  const w = createWorld();
+  startRun(w, createRun('killcam', { quick: true }));
+  const still = { ox: 0, oy: 0, reel: 0, grab: false };
+  const dt = 1 / w.p.hz;
+  for (let i = 0; i < 200 && !w.enemies.length; i++) step(w, still, dt); // quick wave 1: one enemy
+  assert.equal(w.enemies.length, 1);
+  assert.equal(w.run.queue.length, 0);
+  w.events.length = 0;
+  damageEnemy(w, w.enemies[0], 1e4, { credit: false });
+  step(w, still, dt); // hitstop: this step does nothing, so no 'cleared' yet
+  assert.ok(!w.events.some((e) => e.type === 'cleared'), 'the clear came in the same frame after all');
+  assert.ok(waveDone(w));
+  const fin = finisher(w.events, waveDone(w));
+  assert.equal(fin?.type, 'break');
+});
+
+test('Mid-wave, with enemies still to spawn, a kill is no finisher', () => {
+  const w = createWorld();
+  startRun(w, createRun('killcam'));
+  const still = { ox: 0, oy: 0, reel: 0, grab: false };
+  const dt = 1 / w.p.hz;
+  for (let i = 0; i < 400 && !w.enemies.length; i++) step(w, still, dt);
+  w.events.length = 0;
+  damageEnemy(w, w.enemies[0], 1e4, { credit: false });
+  assert.ok(!waveDone(w));
+  assert.equal(finisher(w.events, waveDone(w)), null);
 });

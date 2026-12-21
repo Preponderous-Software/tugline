@@ -3,7 +3,7 @@ import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
 import { unlockAudio, playEvent, isMuted } from './audio.js';
 import { createMusic } from './music.js';
 import { createInput } from './input.js';
-import { createKillCam, finisher } from './killcam.js';
+import { createKillCam, finisher, waveDone } from './killcam.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
@@ -160,7 +160,7 @@ function frame(now) {
     n++;
   }
   if (n === 8) acc = 0;
-  const fin = world.run ? finisher(world.events) : null;
+  const fin = world.run ? finisher(world.events, waveDone(world)) : null;
   if (fin) killCam.trigger(fin.x, fin.y);
   for (const e of world.events) {
     fxEvent(fx, e);

@@ -10,17 +10,29 @@ export const KILLCAM = Object.freeze({
   holdS: 0.75, // real seconds at the bottom
   outS: 0.35, // real seconds back to full speed
   zoom: 0.3, // extra zoom at full lean (1.3x)
+  lean: 0.6, // how far the camera moves from its usual spot toward the wreck, so the tug stays in view
 });
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
- * The finishing break in one frame's events, or null. It's the last enemy break in the batch when
- * the same batch clears the wave or wins the run, or a Breaker break at any time.
+ * Whether a run's current wave has nothing left to fight: no enemy alive and none still to spawn.
+ * Read right after a break: the wave-clear event itself only comes a step or more later, since
+ * kills happen in substeps, the run checks for a clear at the start of the next step, and the
+ * killing blow's hitstop holds that step back.
  */
-export function finisher(events) {
+export function waveDone(w) {
+  const run = w.run;
+  return !!run && run.phase !== 'over' && !run.queue.length && !w.enemies.some((e) => !e.dead);
+}
+
+/**
+ * The finishing break in one frame's events, or null: the last enemy break in the batch when that
+ * wave is done (see waveDone) or the batch wins the run, or a Breaker break at any time.
+ */
+export function finisher(events, done = false) {
   let last = null;
-  let ends = false;
+  let ends = done;
   let boss = null;
   for (const e of events) {
     if (e.type === 'break' && e.enemy) {
