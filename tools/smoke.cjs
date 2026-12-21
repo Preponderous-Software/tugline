@@ -822,6 +822,35 @@ async function grabFlow(page, label, shot) {
     await ctx.close();
   }
 
+  // 8c. Versus (2D, then 3D): key 4 starts it, WASD flies player 2, a round ends and a match finishes.
+  for (const view of ['2d', '3d']) {
+    const { ctx, page, errors } = await open(browser, BASE + `?view=${view}`, { viewport: { width: 1280, height: 720 } });
+    await page.keyboard.press('4');
+    await page.waitForFunction(() => window.__tugline.world.versus?.phase === 'fight', null, { timeout: 15000 });
+    check(`versus (${view}): key 4 starts it with two tugs`, await page.evaluate(() => document.body.dataset.game === 'versus' && !!window.__tugline.world.versus.p2));
+    const y0 = await page.evaluate(() => window.__tugline.world.versus.p2.y);
+    await page.keyboard.down('KeyS');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyS');
+    const y1 = await page.evaluate(() => window.__tugline.world.versus.p2.y);
+    check(`versus (${view}): S flies player 2 down the screen`, y1 - y0 > 1, `${y0} -> ${y1}`);
+    await snap(page, { path: path.join(OUT, `versus-${view}.png`) });
+    // Three rounds, each ended by emptying player 2's hull.
+    for (let r = 0; r < 3; r++) {
+      await page.waitForFunction(() => window.__tugline.world.versus.phase === 'fight', null, { timeout: 15000 });
+      await page.evaluate(() => (window.__tugline.world.versus.p2.hp = 0));
+      await page.waitForFunction((n) => window.__tugline.world.versus.wins[0] === n, r + 1, { timeout: 15000 });
+    }
+    await page.waitForSelector('#rematch', { state: 'visible', timeout: 15000 });
+    check(`versus (${view}): the results screen offers Rematch and Menu`, await page.isVisible('#over-menu'));
+    await snap(page, { path: path.join(OUT, `versus-over-${view}.png`) });
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => window.__tugline.world.versus?.round === 1 && window.__tugline.world.versus.wins[0] === 0, null, { timeout: 15000 });
+    check(`versus (${view}): Rematch starts a fresh match`, true);
+    check(`versus (${view}): no console errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
   // 9. The smallest phone (320x568, 2D): the End run confirmation fits on one line, and the results screen needs no scroll.
   {
     const { ctx, page, errors } = await open(browser, BASE + '?view=2d&quick=1&seed=tiny', { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
