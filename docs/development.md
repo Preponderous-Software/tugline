@@ -44,6 +44,7 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 - **Grab a stunned enemy (2D, with `?quick=1`):** a fixture stuns a skiff in reach; Space latches it, Space again throws it.
 - **Runs and Endless** (with `?quick=1`): start by click, key and touch tap, clear waves, pick upgrades, end a run and check the best table, then go back to the sandbox.
 - **Tune by gamepad** (with `?tune`): a faked pad's d-pad moves the focus ring between sliders, left/right adjusts and repeats while held, Start still opens How to play, B closes the panel.
+- **Versus** (both views): key 4 starts it, W A S D flies player 2, a fixture ends three rounds and the results screen offers Rematch.
 - **Keep going:** a fixture wins a quick run; carry on by key, gamepad and touch, and check which table each result lands in.
 
 It doesn't measure frame rate on a real device: headless runs use software GL.
@@ -60,9 +61,10 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
   - `debris.js`, `grab.js` and `phys.js`: salvage (including the wreckage smashed enemies leave: `spawnWreck`, with `wreckLife`, `wreckFade` and `wreckCap`), the grab/throw/recall rules and shared helpers (including the swept-circle test that stops a free head or thrown salvage tunnelling through a hulk or enemy). `world.js` calls into them at the points marked `GRAB HOOK`.
   - `gravity.js`: the gravity well, a softened inverse square with a cap.
   - `enemies.js`: enemy bodies, AI and contacts.
+  - `versus.js`: couch versus. A world plugin like the enemies: player 2 is a rival-style tug with its own chain, steered by input instead of AI, plus the rounds (best of 5), the camera frame and `stepVersus`, which takes both players' inputs. The world still has one `w.ship`.
 - `src/game/run.js`: waves, upgrades, seeds and the score table, as pure logic. A run plugs into the world through `world.plugins`, which is empty in the sandbox.
-- `src/view/`: two views of the same flat world, `three-view.js` (the world lies on the y = 0 plane) and `canvas-view.js`, plus `run-2d.js` and `run-3d.js` for the enemies.
-- `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
+- `src/view/`: two views of the same flat world, `three-view.js` (the world lies on the y = 0 plane) and `canvas-view.js`, plus `run-2d.js` and `run-3d.js` for the enemies and versus player 2. In versus both views follow the middle of the two tugs and back off as they separate (`versusFrame`).
+- `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `createPlayer2Input` reads versus player 2 (pad index 1, or W A S D and Q / E); player 1 skips pad 1 while a versus world is up. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
 - `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`), the owned-upgrades strip (`upgrades.js`) and the run screens (`run-ui.js`, `run-ui.css`).
 - `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
 - `src/killcam.js`: the slow-motion lean on a wave's finishing kill. `main.js` feeds the fixed-step sim `dt × scale` and holds the cards and results screen until it ends; the views take its `{ k, x, y }` as an extra `render` argument.

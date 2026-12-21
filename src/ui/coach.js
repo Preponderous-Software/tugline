@@ -74,7 +74,7 @@ export function createCoach(root) {
       else show('');
       return;
     }
-    if (game === 'menu') return show('');
+    if (game === 'menu' || game === 'versus') return show('');
     const step = STEPS.find((s) => !done.has(s.id));
     if (!step) {
       if (outro < 0) outro = 6;

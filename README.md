@@ -18,7 +18,7 @@ Tugline is inspired by how *Arcanorum* (Bored.com, 2009) and *Hammerfight* (2009
 
 Move in circles to get the head swinging, then drive it into things. Slow bumps do nothing.
 
-The start screen offers **Start run** (key **1**), **Endless** (**2**) and **Sandbox** (**3**). New players should try the Sandbox first: a line at the top walks you through swinging, hitting, reeling and grabbing.
+The start screen offers **Start run** (key **1**), **Endless** (**2**), **Sandbox** (**3**) and **Versus** (**4**, two players on one screen). New players should try the Sandbox first: a line at the top walks you through swinging, hitting, reeling and grabbing.
 
 ### Controls
 
@@ -55,11 +55,25 @@ A run is 8 waves in the debris belt, then a boss.
   - **The Breaker (boss):** a big rival tug with a 1.4 kg head and 500 hp. At half health it calls for help: two skiffs and a mine.
 - **Upgrades:** after each wave, pick 1 of 3. Each changes the physics: Long line, Wrecking ball, Bungee line, Hauler engine, Deflector rim, Magnet head, Twin head, Fast winch, Spring plating and Ram prow. A small strip in the top left shows what you own; tap one to read it.
 - **Health:** the hull has 150 hp and doesn't regenerate. You get 35 hp back with each upgrade, and nothing can hurt you while the upgrade cards are up. The ring around the tug is your health.
-- **Kill cam:** when the last enemy of a wave breaks, or the Breaker does, the game drops to slow motion for about a second and the camera leans in on the wreck. The hit's freeze and shake play out at normal speed first.
+- **Kill cam:** when the last enemy of a wave breaks, or the Breaker does (or a tug is knocked out in Versus), the game drops to slow motion for about a second and the camera leans in on the wreck. The hit's freeze and shake play out at normal speed first.
 - **Score** is the damage you deal times a hit-speed multiplier: 1× up to 10 m/s closing speed, rising to 3× at 30 m/s. Knocking one enemy into another, thrown salvage, batted slugs and mines also score.
 - **Keep going:** beat the Breaker and the results screen offers to carry on in Endless with the same tug, upgrades and score. The win stays in the normal table; where you end up goes in the Endless one. **Run again** after that starts a new normal run.
 - **Endless:** waves never stop. They start small, reach the normal run's size around wave 8, and a Breaker arrives every 5th wave. Later waves have tougher hulls and harder hits, at most 12 enemies are out at once, and once upgrades run short you're also offered an Overhaul (full hull).
 - **Daily seed:** the seed is today's date, so everyone gets the same waves and upgrade offers that day. Your 10 best scores are kept in your browser, with a separate table for Endless.
+
+### Versus
+
+Two players, one screen, best of 5. Player 1 flies as usual (mouse, touch or the first gamepad). Player 2 flies a blue tug with its own chain and head, on a second gamepad or the keyboard.
+
+| Player 2 | Fly | Reel in | Reel out |
+|---|---|---|---|
+| Keyboard | **W A S D** | **Q** | **E** |
+| Second gamepad | Left stick | RT | LT |
+
+- **Hits** use the same speed-and-mass rule both ways: a slow bump does nothing, a fast head hurts. Heads that clash above the parry speed bounce off and stun both tugs.
+- **Rounds:** each tug has 100 hp, shown as the ring around it, and no regeneration. A round ends when one tug is lost; a short banner shows the score. The first to win 3 rounds takes the match, then the results screen offers **Rematch** or **Menu**. If both tugs are lost in the same instant the round is replayed.
+- **The arena:** no salvage, no upgrades. The gravity well sits in the middle so neither side gets it. The camera keeps both tugs in frame and zooms out as they separate.
+- Help and pause work as always. Player 2 has no Grab, since there is no salvage to grab.
 
 ### Settings
 

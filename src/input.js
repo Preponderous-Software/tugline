@@ -7,7 +7,7 @@
 
 const TOUCH_PX_PER_M = 25; // ~110 px of drag ≈ 4.4 m offset ≈ 14 m/s cruise
 
-export function createInput(target, { screenToWorld, onFirstInput, onModeChange, initialMode = 'mouse', blocked = () => false }) {
+export function createInput(target, { screenToWorld, onFirstInput, onModeChange, initialMode = 'mouse', blocked = () => false, padSkip = () => false }) {
   const st = {
     mode: initialMode, // mouse | touch | pad
     cursor: null, // {sx, sy} last mouse position in CSS pixels
@@ -161,7 +161,7 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange,
   function pollPad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {
-      if (!p || !p.connected) continue;
+      if (!p || !p.connected || padSkip(p.index)) continue; // versus: pad 1 belongs to player 2
       let x = p.axes[0] || 0;
       let y = p.axes[1] || 0;
       const m = Math.hypot(x, y);
@@ -225,4 +225,54 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange,
   }
 
   return { read, release, bindReelButton, bindGrabButton, state: st };
+}
+
+/**
+ * Player 2 in versus. A second gamepad (pad index 1) if there is one: left stick flies, RT reels in,
+ * LT reels out. Otherwise the keyboard: WASD flies, Q reels in, E reels out.
+ * read(offsetMax) returns { ox, oy, reel, grab } like the main input (grab is always false: no salvage in versus).
+ */
+export function createPlayer2Input() {
+  const keys = new Set();
+  const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea, select');
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code)) return;
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  const clear = () => keys.clear();
+  window.addEventListener('blur', clear);
+  document.addEventListener('visibilitychange', () => document.hidden && clear());
+
+  function read(offsetMax) {
+    const pad = navigator.getGamepads ? navigator.getGamepads()[1] : null;
+    let ox = 0;
+    let oy = 0;
+    let reel = 0;
+    if (pad && pad.connected) {
+      const x = pad.axes[0] || 0;
+      const y = pad.axes[1] || 0;
+      const m = Math.hypot(x, y);
+      const dead = 0.15;
+      if (m >= dead) {
+        const k = ((m - dead) / (1 - dead)) ** 1.4 / m;
+        ox = x * k * offsetMax;
+        oy = y * k * offsetMax;
+      }
+      reel = (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0);
+    }
+    if (!ox && !oy) {
+      const dx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      const dy = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
+      const m = Math.hypot(dx, dy);
+      if (m) {
+        ox = (dx / m) * offsetMax;
+        oy = (dy / m) * offsetMax;
+      }
+    }
+    reel += (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
+    return { ox, oy, reel: Math.max(-1, Math.min(1, reel)), grab: false }; // no salvage in versus, so nothing to grab
+  }
+  return { read };
 }

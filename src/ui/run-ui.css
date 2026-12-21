@@ -10,7 +10,9 @@ body[data-game='menu'] .reel,
 body[data-screen='over'] .reel,
 body[data-game='menu'] #menu-btn,
 body[data-game='run'] #tune-btn,
-body[data-game='run'] .tune { display: none !important; }
+body[data-game='versus'] #tune-btn,
+body[data-game='run'] .tune,
+body[data-game='versus'] .tune { display: none !important; }
 
 .run-screen {
   position: absolute; inset: 0; z-index: 8;
@@ -148,3 +150,18 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   .run-banner.show { transform: translateX(-50%); }
   .run-cards.armed .card { transform: none; }
 }
+
+/* Versus: the round score along the top, player colours matching the tugs. */
+:root { --p2: #3fc2ff; }
+.vs-score {
+  position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; gap: 14px; pointer-events: none; font: 700 15px system-ui, sans-serif; color: var(--dim);
+  text-shadow: 0 2px 0 #000;
+}
+.vs-score[hidden] { display: none; }
+.vs-score span { display: flex; align-items: center; gap: 8px; }
+.vs-score i { font-style: normal; font-weight: 800; letter-spacing: 0.1em; }
+.vs-score b { letter-spacing: 0.2em; font-size: 18px; }
+.vs-score .p1 i, .vs-score .p1 b, .vs-final .p1 { color: var(--orange); }
+.vs-score .p2 i, .vs-score .p2 b, .vs-final .p2 { color: var(--p2); }
+body[data-screen='over'] .vs-score { display: none; }

@@ -5,6 +5,7 @@
 // URL params (tests and sharing): ?seed=<text> overrides the daily seed; ?quick=1 shortens waves.
 import { createRun, startRun, pickUpgrade, abandonRun, continueEndless, dailySeed, insertBest } from '../game/run.js';
 import { createWorld } from '../sim/world.js';
+import { installVersus } from '../sim/versus.js';
 import { ENEMY_TYPES } from '../sim/enemies.js';
 import { coachFinished } from './coach.js';
 import { icon, createOwned } from './upgrades.js';
@@ -14,6 +15,7 @@ const BEST_KEY = 'tugline.best.v1';
 const QUICK_KEY = 'tugline.best.quick.v1'; // ?quick=1 test runs keep their own table
 const ENDLESS_KEY = 'tugline.best.endless.v1';
 const ENDLESS_QUICK_KEY = 'tugline.best.endless.quick.v1';
+const VERSUS_BANNER_S = 1.3;
 const ARM_MS = 600; // cards ignore taps for a moment so a held click doesn't pick by accident
 
 function loadBest(key = BEST_KEY) {
@@ -69,6 +71,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
        <button type="button" id="start-run" class="big primary"><span class="k">1</span><b>Start run</b><small class="seed"></small></button>
        <button type="button" id="start-endless" class="big"><span class="k">2</span><b>Endless</b><small class="endless-best"></small></button>
        <button type="button" id="start-sandbox" class="big"><span class="k">3</span><b>Sandbox</b><small>Practice hulks and a sparring post</small></button>
+       <button type="button" id="start-versus" class="big"><span class="k">4</span><b>Versus</b><small>Two players, one screen. Best of 5</small></button>
      </div>
      <p class="best-line"></p>
      <p class="help-line"></p>`,
@@ -83,10 +86,13 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   const over = el('section', 'run-screen run-over');
   start.setAttribute('aria-label', 'Start');
   over.setAttribute('aria-label', 'Run results');
+  // Versus: round score along the top, filled in from the world every frame.
+  const score = el('div', 'vs-score', '<span class="p1"><i>P1</i><b></b></span><span class="mid"></span><span class="p2"><b></b><i>P2</i></span>');
+  score.hidden = true;
   const owned = createOwned(root, { say: hud.say });
   // Off-screen enemy pointers.
   const pointers = el('div', 'run-pointers');
-  for (const n of [pointers, banner, cards, over, start]) root.appendChild(n);
+  for (const n of [pointers, score, banner, cards, over, start]) root.appendChild(n);
   // Corner chip: back to the menu (sandbox) or end the run.
   const chip = el('button', 'chip', 'Menu');
   chip.type = 'button';
@@ -100,6 +106,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   let hinted = false; // the controls toast shows on the first run of a visit
   let hintDue = false; // ...once the wave banner has left, so the two never stack
   let lastResult = null;
+  let lastVersus = null; // the 'versusover' event waiting for its results screen
   const padPrev = [];
 
   const setGame = (g) => (document.body.dataset.game = g);
@@ -132,10 +139,11 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   }
 
   // A result or card screen still waiting to appear belongs to the world being left.
-  const dropPending = () => { overTimer = pendingCards = 0; hintDue = false; };
+  const dropPending = () => { overTimer = pendingCards = 0; hintDue = false; lastVersus = null; };
 
   function beginRun(endless = false) {
     dropPending();
+    score.hidden = true;
     const w = createWorld();
     startRun(w, createRun(seed(), { quick, endless }));
     setWorld(w);
@@ -145,6 +153,20 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     chip.textContent = 'End run';
     hintDue = !hinted && !!controlsHint; // the sandbox has the coach instead
     // The 'wave' event for wave 1 was emitted inside startRun and is still in w.events.
+  }
+  function beginVersus() {
+    dropPending();
+    const w = createWorld();
+    installVersus(w);
+    setWorld(w);
+    start.hidden = over.hidden = cards.hidden = true;
+    lastResult = null;
+    setGame('versus');
+    score.hidden = false;
+    chip.classList.remove('confirm');
+    chip.textContent = 'Menu';
+    hud.say('P1: ' + (document.body.dataset.mode === 'pad' ? 'left stick, RT / LT reel' : 'mouse or touch') + '. P2: second pad, or W A S D to fly and Q / E to reel.', 5);
+    // The 'round' event for round 1 was emitted inside installVersus and is still in w.events.
   }
   /** After a victory: the same world carries on as an endless run (the won score is already saved). */
   function keepGoing() {
@@ -160,6 +182,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   }
   function toSandbox() {
     dropPending();
+    score.hidden = true;
     setWorld(sandboxWorld());
     start.hidden = over.hidden = cards.hidden = true;
     banner.classList.remove('show');
@@ -169,6 +192,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   }
   function toMenu() {
     dropPending();
+    score.hidden = true;
     setWorld(sandboxWorld());
     cards.hidden = over.hidden = true;
     banner.classList.remove('show');
@@ -231,13 +255,34 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     chip.textContent = 'Menu';
   }
 
+  function showVersusOver() {
+    const w = getWorld();
+    const v = w.versus;
+    const e = lastVersus;
+    if (!v || !e) return;
+    over.innerHTML = `<h1>Player ${e.winner} wins</h1>
+      <p class="tag">Best of ${v.rounds} · ${e.wins[0]} to ${e.wins[1]}</p>
+      <p class="score vs-final"><span class="p1">${e.wins[0]}</span> : <span class="p2">${e.wins[1]}</span></p>
+      <div class="run-actions">
+        <button type="button" id="rematch" class="big primary"><span class="k">1</span><b>Rematch</b></button>
+        <button type="button" id="over-menu" class="big"><span class="k">2</span><b>Menu</b></button>
+      </div>`;
+    over.dataset.endless = '';
+    over.hidden = false;
+    banner.classList.remove('show');
+    bannerT = 0;
+  }
+
   // Direct input on the screens.
   const again = () => beginRun(!!over.dataset.endless);
   start.querySelector('#start-run').addEventListener('click', () => beginRun());
   start.querySelector('#start-endless').addEventListener('click', () => beginRun(true));
   start.querySelector('#start-sandbox').addEventListener('click', toSandbox);
+  start.querySelector('#start-versus').addEventListener('click', beginVersus);
   over.addEventListener('click', (e) => {
-    if (e.target.closest('#keep-going')) keepGoing();
+    if (e.target.closest('#rematch')) beginVersus();
+    else if (e.target.closest('#over-menu')) toMenu();
+    else if (e.target.closest('#keep-going')) keepGoing();
     else if (e.target.closest('#again')) again();
     else if (e.target.closest('#over-sandbox')) toSandbox();
   });
@@ -278,10 +323,10 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       return;
     }
     if (e.repeat) return;
-    const n = { 1: 0, 2: 1, 3: 2 }[e.key];
+    const n = { 1: 0, 2: 1, 3: 2, 4: 3 }[e.key];
     if (n === undefined) return;
     if (!cards.hidden) pick(n);
-    else if (!start.hidden) [() => beginRun(), () => beginRun(true), toSandbox][n]();
+    else if (!start.hidden) [() => beginRun(), () => beginRun(true), toSandbox, beginVersus][n]();
     else if (!over.hidden) over.querySelectorAll('.run-actions button')[n]?.click();
   });
 
@@ -351,6 +396,18 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
         showBanner(`Wave ${e.n} clear`, `Score ${fmt(e.score)}`, 1.2);
         pendingCards = 0.9;
         break;
+      case 'round': {
+        const [a, b] = e.wins;
+        showBanner(`Round ${e.n}`, a || b ? `${a} : ${b} · first to ${e.need}` : `First to ${e.need}`, VERSUS_BANNER_S);
+        break;
+      }
+      case 'roundend':
+        showBanner(e.winner ? `Player ${e.winner} takes the round` : 'Both tugs lost', e.winner ? `${e.wins[0]} : ${e.wins[1]}` : 'Round replayed', 2);
+        break;
+      case 'versusover':
+        lastVersus = e;
+        overTimer = 1.6;
+        break;
       case 'rage':
         showBanner('The Breaker calls for help', 'Skiffs and a mine incoming', 2);
         break;
@@ -361,6 +418,15 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
         overTimer = 1.4;
         break;
     }
+  }
+
+  const dots = (n, need) => Array.from({ length: need }, (_, i) => (i < n ? '●' : '○')).join(' ');
+  /** The round score along the top, and a tint on the tug that is down. */
+  function updateScore(v) {
+    if (!v) return;
+    score.querySelector('.p1 b').textContent = dots(v.wins[0], v.need);
+    score.querySelector('.p2 b').textContent = dots(v.wins[1], v.need);
+    score.querySelector('.mid').textContent = `Round ${Math.min(v.round, v.rounds)}`;
   }
 
   const ptrPool = [];
@@ -422,8 +488,10 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     }
     if (overTimer > 0) {
       overTimer -= dt;
-      if (overTimer <= 0 && lastResult) showOver();
+      if (overTimer <= 0 && lastVersus) showVersusOver();
+      else if (overTimer <= 0 && lastResult) showOver();
     }
+    if (!score.hidden) updateScore(getWorld().versus);
     if (view && document.body.dataset.game === 'run') updatePointers(view);
     else if (ptrPool.length) for (const p of ptrPool) p.style.display = 'none';
     pollPad();

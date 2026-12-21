@@ -2,7 +2,8 @@
 import { heat } from '../fx.js';
 import { wreckBlink } from '../sim/debris.js';
 import { KILLCAM } from '../killcam.js';
-import { drawRunBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
+import { versusFrame } from '../sim/versus.js';
+import { drawRunBodies, drawVersusBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
 
 /** A pre-rendered radial glow in one colour, drawn scaled with drawImage (no per-frame gradients). */
 function glowSprite(r, g, b) {
@@ -24,7 +25,7 @@ export function createCanvasView(container) {
   canvas.className = 'view';
   container.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  const cam = { x: 0, y: 0, ppm: 20, base: 20 };
+  const cam = { x: 0, y: 0, ppm: 20, base: 20 }; // base: pixels per metre at the usual zoom
   let w = 1;
   let h = 1;
   let dpr = 1;
@@ -63,15 +64,23 @@ export function createCanvasView(container) {
     if (Math.min(window.devicePixelRatio || 1, 2) !== dpr) resize(); // a move between screens may fire no resize event
     const s = world.ship;
     const k = 1 - Math.exp(-dt * 4);
-    // Kill cam (src/killcam.js): lean toward the wreck and zoom in a little.
-    const lean = cine?.k || 0;
-    const pull = lean * KILLCAM.lean;
-    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
-    const ty = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
-    const kk = lean > 0 ? Math.max(k, 1 - Math.exp(-dt * 10)) : k;
-    cam.x += (tx - cam.x) * kk;
-    cam.y += (ty - cam.y) * kk;
-    cam.ppm = cam.base * (1 + KILLCAM.zoom * lean);
+    if (world.versus) {
+      // Versus: look at the middle of both tugs and zoom out as they separate.
+      const fr = versusFrame(world);
+      cam.x += (fr.x - cam.x) * k;
+      cam.y += (fr.y - cam.y) * k;
+      cam.ppm += (cam.base / fr.zoom - cam.ppm) * k;
+    } else {
+      // Kill cam (src/killcam.js): lean toward the wreck and zoom in a little.
+      const lean = cine?.k || 0;
+      const pull = lean * KILLCAM.lean;
+      const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
+      const ty = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
+      const kk = lean > 0 ? Math.max(k, 1 - Math.exp(-dt * 10)) : k;
+      cam.x += (tx - cam.x) * kk;
+      cam.y += (ty - cam.y) * kk;
+      cam.ppm = cam.base * (1 + KILLCAM.zoom * lean);
+    }
     const ox = fx.shake.x * cam.ppm * 0.6;
     const oy = fx.shake.y * cam.ppm * 0.6;
 
@@ -158,6 +167,7 @@ export function createCanvasView(container) {
       ctx.setLineDash([]);
     }
     drawRunBodies(ctx, world, fx, X, Y, cam.ppm); // run mode only; no-op in the sandbox
+    drawVersusBodies(ctx, world, fx, X, Y, cam.ppm); // versus only: player 2 and its chain
 
 
     // Trail: a glowing ribbon, a wide dim pass then a hot thin core, added onto the scene.
