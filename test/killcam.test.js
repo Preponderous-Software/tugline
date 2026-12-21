@@ -83,3 +83,8 @@ test('Mid-wave, with enemies still to spawn, a kill is no finisher', () => {
   assert.ok(!waveDone(w));
   assert.equal(finisher(w.events, waveDone(w)), null);
 });
+
+test('A versus KO is a finisher', () => {
+  const ko = { type: 'break', id: 'p2', x: 4, y: 0, enemy: true, kind: 'rival' };
+  assert.equal(finisher([ko, { type: 'roundend', winner: 1 }]), ko);
+});

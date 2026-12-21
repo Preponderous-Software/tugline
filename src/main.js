@@ -165,7 +165,7 @@ function frame(now) {
     n++;
   }
   if (n === 8) acc = 0;
-  const fin = world.run ? finisher(world.events, waveDone(world)) : null;
+  const fin = world.run || world.versus ? finisher(world.events, waveDone(world)) : null;
   if (fin) killCam.trigger(fin.x, fin.y);
   for (const e of world.events) {
     fxEvent(fx, e);

@@ -1,4 +1,4 @@
-// Kill cam: when a wave's last enemy (or any Breaker) breaks, the game slows to a fifth of its
+// Kill cam: when a wave's last enemy (or any Breaker, or a versus tug) breaks, the game slows to a fifth of its
 // speed for about a second while the camera leans in on the wreck, then eases back.
 // The sim stays fixed-step: main.js only feeds it less time. The hitstop on the killing blow plays
 // out first at normal speed, so the freeze and shake feel exactly as they do on any other hit.
@@ -28,7 +28,7 @@ export function waveDone(w) {
 
 /**
  * The finishing break in one frame's events, or null: the last enemy break in the batch when that
- * wave is done (see waveDone) or the batch wins the run, or a Breaker break at any time.
+ * wave is done (see waveDone), or the batch wins the run or ends a versus round, or a Breaker break at any time.
  */
 export function finisher(events, done = false) {
   let last = null;
@@ -38,7 +38,7 @@ export function finisher(events, done = false) {
     if (e.type === 'break' && e.enemy) {
       last = e;
       if (e.kind === 'boss') boss = e;
-    } else if (e.type === 'cleared' || (e.type === 'over' && e.won)) ends = true;
+    } else if (e.type === 'cleared' || e.type === 'roundend' || (e.type === 'over' && e.won)) ends = true;
   }
   return boss || (ends ? last : null);
 }
