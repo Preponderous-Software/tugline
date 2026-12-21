@@ -161,3 +161,7 @@ body[data-screen='over'] .owned { display: none; }
   .toast, .coach, .nametag { transition: none; }
   .toast { transform: translate(-50%, 0); }
 }
+/* Kill cam (src/killcam.js): thin letterbox bars that slide in with the slow-motion lean. Under the HUD and buttons. */
+#app::before, #app::after { content: ''; position: absolute; left: 0; right: 0; height: calc(var(--killcam, 0) * 6vh); background: #000; pointer-events: none; z-index: 1; }
+#app::before { top: 0; }
+#app::after { bottom: 0; }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { heat } from '../fx.js';
 import { wreckBlink } from '../sim/debris.js';
+import { KILLCAM } from '../killcam.js';
 import { createRunMeshes } from './run-3d.js'; // run mode: enemies, shots, twin head
 
 const ORANGE = 0xffa040;
@@ -573,7 +574,7 @@ export function createThreeView(container) {
   }
   resize();
 
-  function render(world, fx, dt) {
+  function render(world, fx, dt, cine = null) {
     if ((window.devicePixelRatio || 1) !== dpr) resize(); // a move between screens may fire no resize event
     if (world.p.arenaRadius !== arenaR) {
       arenaR = world.p.arenaRadius;
@@ -582,10 +583,15 @@ export function createThreeView(container) {
     const s = world.ship;
 
     // Camera follows the ship loosely, plus shake.
-    const k = 1 - Math.exp(-dt * 4);
-    focus.x += (s.x * 0.7 - focus.x) * k;
-    focus.z += (s.y * 0.7 - focus.z) * k;
-    camera.position.set(focus.x + camOffset.x + fx.shake.x, camOffset.y, focus.z + camOffset.z + fx.shake.y);
+    // Kill cam (src/killcam.js): lean toward the wreck and move in a little.
+    const lean = cine?.k || 0;
+    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * lean : 0);
+    const tz = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * lean : 0);
+    const k = lean > 0 ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
+    focus.x += (tx - focus.x) * k;
+    focus.z += (tz - focus.z) * k;
+    const near = 1 / (1 + KILLCAM.zoom * lean);
+    camera.position.set(focus.x + camOffset.x * near + fx.shake.x, camOffset.y * near, focus.z + camOffset.z * near + fx.shake.y);
     camera.lookAt(focus.x + fx.shake.x * 0.5, 0, focus.z + fx.shake.y * 0.5);
 
     // Ship faces its thrust, leaning into turns.
