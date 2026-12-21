@@ -153,3 +153,53 @@ export function drawRunBodies(ctx, world, fx, X, Y, u) {
     ctx.fill();
   }
 }
+
+const P2 = { hull: '#2f8fd0', rim: '#8fdcff', head: '#14507a', ring: '#3fc2ff' };
+
+/** Versus: player 2's tug, chain and head, in blue so it never reads as an enemy. No-op elsewhere. */
+export function drawVersusBodies(ctx, world, fx, X, Y, u) {
+  const v = world.versus;
+  if (!v) return;
+  const p2 = v.p2;
+  const fl = v.flail;
+  const x = X(p2.x);
+  const y = Y(p2.y);
+  const r = p2.r * u;
+  chain(ctx, fl.nodes, X, Y, '#5f9cc0', 3);
+  const hd = fl.head;
+  ctx.fillStyle = p2.stun > 0 ? '#7fd8ff' : P2.head;
+  circle(ctx, X(hd.x), Y(hd.y), hd.r * u);
+  ctx.fill();
+  ctx.strokeStyle = P2.rim;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // The hull faces its thrust, like the player's tug.
+  const th = p2.thrust || { x: 0, y: 0 };
+  const flash = fx.flash.get('p2');
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(th.y, th.x));
+  ctx.fillStyle = flash ? '#ffffff' : P2.hull;
+  ctx.fillRect(-0.95 * r, -0.65 * r, 1.9 * r, 1.3 * r);
+  ctx.fillStyle = '#23262a';
+  ctx.fillRect(-0.8 * r, -0.45 * r, 0.7 * r, 0.9 * r);
+  ctx.fillStyle = P2.rim;
+  ctx.fillRect(-0.85 * r, -0.68 * r, 1.7 * r, 0.08 * r);
+  ctx.fillRect(-0.85 * r, 0.6 * r, 1.7 * r, 0.08 * r);
+  ctx.restore();
+  // Health ring, like the player's, once hurt.
+  const max = world.p.shipHp;
+  if (p2.hp < max) {
+    ctx.strokeStyle = P2.ring;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.45 * r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.max(0, p2.hp)) / max);
+    ctx.stroke();
+  }
+  if (p2.stun > 0) {
+    ctx.strokeStyle = 'rgba(127,216,255,0.8)';
+    ctx.lineWidth = 2;
+    circle(ctx, x, y, r + 0.6 * u);
+    ctx.stroke();
+  }
+}

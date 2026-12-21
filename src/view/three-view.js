@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { heat } from '../fx.js';
 import { wreckBlink } from '../sim/debris.js';
 import { KILLCAM } from '../killcam.js';
+import { versusFrame } from '../sim/versus.js';
 import { createRunMeshes } from './run-3d.js'; // run mode: enemies, shots, twin head
 
 const ORANGE = 0xffa040;
@@ -84,6 +85,7 @@ export function createThreeView(container) {
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1200);
   const camOffset = new THREE.Vector3(0, 30, 17);
   const focus = new THREE.Vector3();
+  let back = 1; // versus: how far the camera has backed off to keep both tugs in frame (1 = the usual distance)
 
   scene.add(new THREE.HemisphereLight(0x8aa0c8, 0x1a1008, 0.55));
   const sun = new THREE.DirectionalLight(0xfff0dd, 1.6);
@@ -583,16 +585,25 @@ export function createThreeView(container) {
     const s = world.ship;
 
     // Camera follows the ship loosely, plus shake.
-    // Kill cam (src/killcam.js): lean toward the wreck and move in a little.
-    const lean = cine?.k || 0;
-    const pull = lean * KILLCAM.lean;
-    const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
-    const tz = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
-    const k = lean > 0 ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
-    focus.x += (tx - focus.x) * k;
-    focus.z += (tz - focus.z) * k;
-    const near = 1 / (1 + KILLCAM.zoom * lean);
-    camera.position.set(focus.x + camOffset.x * near + fx.shake.x, camOffset.y * near, focus.z + camOffset.z * near + fx.shake.y);
+    const k = 1 - Math.exp(-dt * 4);
+    if (world.versus) {
+      // Versus: look at the middle of both tugs and back off as they separate.
+      const fr = versusFrame(world);
+      focus.x += (fr.x - focus.x) * k;
+      focus.z += (fr.y - focus.z) * k;
+      back += (fr.zoom - back) * k;
+    } else {
+      // Kill cam (src/killcam.js): lean toward the wreck and move in a little.
+      const lean = cine?.k || 0;
+      const pull = lean * KILLCAM.lean;
+      const tx = s.x * 0.7 + (cine ? (cine.x - s.x * 0.7) * pull : 0);
+      const tz = s.y * 0.7 + (cine ? (cine.y - s.y * 0.7) * pull : 0);
+      const kk = lean > 0 ? 1 - Math.exp(-dt * 10) : k;
+      focus.x += (tx - focus.x) * kk;
+      focus.z += (tz - focus.z) * kk;
+      back = 1 / (1 + KILLCAM.zoom * lean);
+    }
+    camera.position.set(focus.x + camOffset.x * back + fx.shake.x, camOffset.y * back, focus.z + camOffset.z * back + fx.shake.y);
     camera.lookAt(focus.x + fx.shake.x * 0.5, 0, focus.z + fx.shake.y * 0.5);
 
     // Ship faces its thrust, leaning into turns.

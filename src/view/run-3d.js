@@ -121,23 +121,92 @@ export function createRunMeshes(scene) {
   }
 
   /** Two beads per chain segment, written from index `bi`; returns the next free index. */
-  function addBeads(nodes, bi) {
-    for (let i = 0; i < nodes.length - 1 && bi < MAX_BEADS; i++) {
+  function addBeads(nodes, bi, mesh = beads, max = MAX_BEADS) {
+    for (let i = 0; i < nodes.length - 1 && bi < max; i++) {
       const a = nodes[i];
       const b = nodes[i + 1];
-      for (let j = 0; j < 2 && bi < MAX_BEADS; j++) {
+      for (let j = 0; j < 2 && bi < max; j++) {
         const t = (j + 0.5) / 2;
         tmp.position.set(a.x + (b.x - a.x) * t, 0.3, a.y + (b.y - a.y) * t);
         tmp.scale.setScalar(1);
         tmp.rotation.set(0, 0, 0);
         tmp.updateMatrix();
-        beads.setMatrixAt(bi++, tmp.matrix);
+        mesh.setMatrixAt(bi++, tmp.matrix);
       }
     }
     return bi;
   }
 
   let twinHead = null;
+
+  // Versus: player 2's tug in blue (hull, cab, head, health and stun rings), built on first use.
+  let vs = null;
+  function buildVersus(world) {
+    const p2 = world.versus.p2;
+    const k = p2.r;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2f8fd0, metalness: 0.4, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0, flatShading: true });
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.add(new THREE.Mesh(new THREE.BoxGeometry(1.9 * k, 0.6 * k, 1.3 * k), mat));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.7 * k, 0.5 * k, 0.9 * k), dark);
+    cab.position.set(-0.45 * k, 0.5 * k, 0);
+    body.add(cab);
+    root.add(body);
+    const hp = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.5, 48, 1, Math.PI / 2, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0x3fc2ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    hp.rotation.x = -Math.PI / 2;
+    hp.position.y = 0.05;
+    hp.userData.k = 1;
+    root.add(hp);
+    const stun = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    stun.rotation.x = -Math.PI / 2;
+    stun.scale.setScalar(k + 0.7);
+    root.add(stun);
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x14507a, emissive: 0x3fc2ff, emissiveIntensity: 0.5, flatShading: true }));
+    // Its own blue chain beads, so the two chains read apart.
+    const beads2 = new THREE.InstancedMesh(new THREE.SphereGeometry(0.19, 8, 6), new THREE.MeshStandardMaterial({ color: 0x7fc4ec, metalness: 0.6, roughness: 0.35, emissive: 0x0a2a40 }), 40);
+    beads2.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    beads2.frustumCulled = false;
+    beads2.count = 0;
+    scene.add(root, head, beads2);
+    return { root, body, mat, hp, stun, head, beads: beads2, yaw: 0 };
+  }
+
+  function updateVersus(world, fx, dt, bi) {
+    const v = world.versus;
+    if (!v) {
+      if (vs) vs.root.visible = vs.head.visible = vs.beads.visible = false;
+      return bi;
+    }
+    if (!vs) vs = buildVersus(world);
+    vs.root.visible = vs.head.visible = vs.beads.visible = true;
+    const p2 = v.p2;
+    vs.root.position.set(p2.x, 0, p2.y);
+    const th = p2.thrust || { x: 0, y: 0 };
+    if (Math.hypot(th.x, th.y) > 1) {
+      let d = Math.atan2(-th.y, th.x) - vs.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      vs.yaw += d * Math.min(1, dt * 8);
+    }
+    vs.body.rotation.y = vs.yaw;
+    vs.mat.emissive.setHex(0xffffff);
+    vs.mat.emissiveIntensity = (fx.flash.get('p2') || 0) * 8;
+    const hpk = Math.max(0, p2.hp / world.p.shipHp);
+    vs.hp.visible = hpk < 0.999;
+    if (vs.hp.visible && Math.abs(vs.hp.userData.k - hpk) > 0.01) {
+      vs.hp.userData.k = hpk;
+      vs.hp.geometry.dispose();
+      vs.hp.geometry = new THREE.RingGeometry(1.35, 1.5, 48, 1, Math.PI / 2, Math.PI * 2 * hpk);
+    }
+    vs.stun.visible = p2.stun > 0;
+    const hd = v.flail.head;
+    vs.head.position.set(hd.x, 0.3, hd.y);
+    vs.head.scale.setScalar(hd.r);
+    vs.head.rotation.y += dt * 4;
+    vs.head.material.emissive.setHex(p2.stun > 0 ? 0x7fd8ff : 0x3fc2ff);
+    vs.beads.count = addBeads(v.flail.nodes, 0, vs.beads, 40);
+    vs.beads.instanceMatrix.needsUpdate = true;
+    return bi;
+  }
 
   function update(world, fx, dt) {
     const enemies = world.enemies || [];
@@ -207,6 +276,7 @@ export function createRunMeshes(scene) {
         twinHead.rotation.y += dt * 3;
       }
     }
+    bi = updateVersus(world, fx, dt, bi);
     beads.count = bi;
     beads.instanceMatrix.needsUpdate = true;
 

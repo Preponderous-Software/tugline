@@ -2,7 +2,8 @@ import { createWorld, step, applyParam } from './sim/world.js';
 import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
 import { unlockAudio, playEvent, isMuted } from './audio.js';
 import { createMusic } from './music.js';
-import { createInput } from './input.js';
+import { createInput, createPlayer2Input } from './input.js';
+import { stepVersus } from './sim/versus.js';
 import { createKillCam, finisher, waveDone } from './killcam.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
@@ -52,6 +53,7 @@ let runUi = null;
 const input = createInput(stage, {
   initialMode: touchFirst ? 'touch' : 'mouse', // phones read touch wording before the first drag
   blocked: () => !!(help?.isOpen || runUi?.menuOpen),
+  padSkip: (i) => !!world.versus && i === 1, // versus: the second pad is player 2's
   screenToWorld: (sx, sy) => view?.screenToWorld(sx, sy) ?? null,
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
@@ -61,6 +63,7 @@ const input = createInput(stage, {
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
 input.bindReelButton(document.getElementById('reel-out'), -1);
+const input2 = createPlayer2Input(); // versus only: pad 1, or WASD + Q/E
 const grabBtn = document.getElementById('grab-btn');
 input.bindGrabButton(grabBtn); // GRAB HOOK
 /** The touch Grab button names what a tap will do now, and lights up when salvage is in reach. */
@@ -84,7 +87,7 @@ if (TUNE) {
 // Leaving the window mid-run (alt-tab, a notification) pauses instead of letting enemies hit a tug nobody is flying.
 function pauseIfRunning() {
   const { game, screen } = document.body.dataset;
-  if (game === 'run' && screen !== 'over' && !help.isOpen) help.open();
+  if ((game === 'run' || game === 'versus') && screen !== 'over' && !help.isOpen) help.open();
 }
 window.addEventListener('blur', pauseIfRunning);
 document.addEventListener('visibilitychange', () => document.hidden && pauseIfRunning());
@@ -155,7 +158,9 @@ function frame(now) {
   const tick = 1 / world.p.hz;
   let n = 0;
   while (acc >= tick && n < 8) {
-    step(world, input.read(world.ship, world.p.offsetMax), tick);
+    const in1 = input.read(world.ship, world.p.offsetMax);
+    if (world.versus) stepVersus(world, in1, input2.read(world.p.offsetMax), tick);
+    else step(world, in1, tick);
     acc -= tick;
     n++;
   }
