@@ -1,5 +1,6 @@
 // 2D fallback view: top-down canvas drawing of the same world. Never loads three.js.
 import { heat } from '../fx.js';
+import { wreckBlink } from '../sim/debris.js';
 import { drawRunBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
 
 /** A pre-rendered radial glow in one colour, drawn scaled with drawImage (no per-frame gradients). */
@@ -137,7 +138,7 @@ export function createCanvasView(container) {
     // Debris (GRAB HOOK): salvage to grab; held debris rides on the chain end.
     const grab = world.grab || {};
     for (const d of world.debris || []) {
-      if (!d.gone) drawDebris(d);
+      if (!d.gone && !wreckBlink(d, world.p.wreckFade)) drawDebris(d);
     }
     if (grab.target) {
       ctx.strokeStyle = 'rgba(127,216,255,0.85)';
@@ -254,6 +255,19 @@ export function createCanvasView(container) {
       ctx.strokeStyle = '#7fd8ff55';
       ctx.lineWidth = 1;
       for (const sx of [-0.75, 0.75]) ctx.strokeRect((sx - 0.2) * d.r * u, -0.3 * d.r * u, 0.4 * d.r * u, 0.6 * d.r * u);
+    } else if (d.kind === 'head') {
+      ctx.fillStyle = '#4a2a24';
+      ctx.beginPath();
+      ctx.arc(0, 0, d.r * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#a05a50';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (d.kind === 'barrel') {
+      ctx.fillStyle = '#5c6168';
+      ctx.fillRect(-d.r * u, -0.35 * d.r * u, 2 * d.r * u, 0.7 * d.r * u);
+      ctx.fillStyle = '#8f949a';
+      ctx.fillRect(-0.85 * d.r * u, -0.48 * d.r * u, 0.3 * d.r * u, 0.96 * d.r * u);
     } else {
       ctx.fillStyle = '#8f949a';
       ctx.beginPath();

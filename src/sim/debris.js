@@ -10,6 +10,9 @@ export const KINDS = Object.freeze({
   tank: { m: 1.2, r: 0.75, label: 'fuel tank' },
   sat: { m: 2.5, r: 1.0, label: 'dead satellite' },
   plate: { m: 0.4, r: 0.5, label: 'scrap plate' },
+  // Wreckage only (run mode): what a smashed enemy leaves behind. A loose head takes its enemy's mass and size.
+  barrel: { m: 1.8, r: 0.8, label: 'turret barrel' },
+  head: { m: 0.5, r: 0.55, label: 'loose head' },
 });
 
 // [kind, x, y, vx, vy, spin]: clear of the hulks, the sparring post and the start.
@@ -23,36 +26,63 @@ const SPOTS = [
   ['plate', 2, 10, 0.2, 0.25, 1.4],
 ];
 
+function makeDebris(id, kind, x, y, vx, vy, spin, a, h, over = {}) {
+  const k = KINDS[kind];
+  const m = over.m ?? k.m;
+  return {
+    id,
+    kind,
+    label: over.label ?? k.label,
+    x,
+    y,
+    px: x - vx * h,
+    py: y - vy * h,
+    ax: 0,
+    ay: 0,
+    m,
+    im: 1 / m,
+    r: over.r ?? k.r,
+    hx: x,
+    hy: y,
+    hv: [vx, vy],
+    a, // facing, for drawing
+    spin,
+    held: false,
+    thrown: 0, // seconds since a throw that still count as "thrown"
+    ignoreHead: 0,
+    cool: 0,
+    gone: 0, // seconds until a burst tank comes back
+    wreck: false, // left by a smashed enemy: never respawns, fades out after `life` seconds
+    life: Infinity,
+  };
+}
+
 export function createDebris(p) {
   const h = 1 / p.hz / p.substeps;
-  return SPOTS.map(([kind, x, y, vx, vy, spin], i) => {
-    const k = KINDS[kind];
-    const d = {
-      id: 'x' + i,
-      kind,
-      label: k.label,
-      x,
-      y,
-      px: x - vx * h,
-      py: y - vy * h,
-      ax: 0,
-      ay: 0,
-      m: k.m,
-      im: 1 / k.m,
-      r: k.r,
-      hx: x,
-      hy: y,
-      hv: [vx, vy],
-      a: i * 0.7, // facing, for drawing
-      spin,
-      held: false,
-      thrown: 0, // seconds since a throw that still count as "thrown"
-      ignoreHead: 0,
-      cool: 0,
-      gone: 0, // seconds until a burst tank comes back
-    };
-    return d;
-  });
+  return SPOTS.map(([kind, x, y, vx, vy, spin], i) => makeDebris('x' + i, kind, x, y, vx, vy, spin, i * 0.7, h));
+}
+
+/**
+ * Wreckage: a piece of salvage left by a smashed enemy (see enemies.js). It drifts, can be grabbed and
+ * thrown like any salvage, and is removed after p.wreckLife seconds on the loose (blinking for the last
+ * p.wreckFade). Past p.wreckCap loose pieces, the oldest starts fading at once. over: { m, r, label }.
+ */
+export function spawnWreck(w, kind, x, y, vx, vy, spin = 0, over = {}) {
+  const p = w.p;
+  const h = 1 / p.hz / p.substeps;
+  w.wreckN = (w.wreckN || 0) + 1;
+  const d = makeDebris('w' + w.wreckN, kind, x, y, vx, vy, spin, w.wreckN * 1.3, h, over);
+  d.wreck = true;
+  d.life = p.wreckLife;
+  w.debris.push(d);
+  const loose = w.debris.filter((o) => o.wreck && !o.held && o.life > p.wreckFade);
+  for (let i = 0; i < loose.length - p.wreckCap; i++) loose[i].life = p.wreckFade;
+  return d;
+}
+
+/** Whether a fading piece of wreckage is in the "off" half of its blink (for the views). */
+export function wreckBlink(d, fade) {
+  return d.wreck && d.life < fade && Math.floor(d.life * 8) % 2 === 1;
 }
 
 const live = (d) => !d.held && !d.gone;
@@ -60,7 +90,18 @@ const live = (d) => !d.held && !d.gone;
 /** Per-tick timers and respawns. */
 export function tickDebris(w, dt) {
   const h = dt / w.p.substeps;
+  let drop = false;
   for (const d of w.debris) {
+    if (d.wreck) {
+      // A burst wreck tank is gone for good; loose wreckage runs down its clock.
+      if (!d.held) d.life -= dt;
+      if (d.gone > 0 || (d.life <= 0 && !d.held)) {
+        d.gone = 1;
+        d.dropped = true;
+        drop = true;
+        continue;
+      }
+    }
     if (d.thrown > 0) d.thrown = Math.max(0, d.thrown - dt);
     if (d.ignoreHead > 0) d.ignoreHead = Math.max(0, d.ignoreHead - dt);
     if (d.cool > 0) d.cool -= dt;
@@ -75,6 +116,7 @@ export function tickDebris(w, dt) {
       }
     }
   }
+  if (drop) w.debris = w.debris.filter((d) => !d.dropped);
 }
 
 /** Integrate free debris (and sweep anything moving fast so it can't tunnel). */

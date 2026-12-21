@@ -4,7 +4,7 @@
 // Pure simulation: no DOM and no Math.random. Installed as a world plugin by src/game/run.js.
 import { kit, velocity } from './world.js';
 import { impactDamage, hitstopMs, thrustForce } from './rules.js';
-import { burst } from './debris.js';
+import { burst, spawnWreck } from './debris.js';
 import { applyGravity } from './gravity.js';
 
 const { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit } = kit;
@@ -295,6 +295,38 @@ function killEnemy(w, e, credit) {
   e.dead = true;
   w.kills++;
   emit(w, { type: 'break', id: e.id, x: e.x, y: e.y, enemy: true, kind: e.type });
+  wreckage(w, e);
+}
+
+/** What each enemy breaks into: salvage kinds from debris.js. A flail's head also comes loose. */
+export const WRECKAGE = Object.freeze({
+  skiff: ['plate', 'plate'],
+  turret: ['barrel', 'plate'],
+  rival: ['plate'],
+  boss: ['sat', 'tank', 'plate', 'plate'],
+});
+
+/** A smashed enemy scatters its salvage outward, carrying half its velocity. No randomness: the
+ *  spread turns by the golden angle with each kill, so the same run always breaks the same way. */
+function wreckage(w, e) {
+  const parts = WRECKAGE[e.type];
+  if (!parts) return;
+  const h = 1 / w.p.hz / w.p.substeps;
+  const v = velocity(e, h);
+  const base = w.kills * 2.39996;
+  parts.forEach((kind, i) => {
+    const a = base + (i * 2 * Math.PI) / parts.length;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const off = e.r * 0.6;
+    spawnWreck(w, kind, e.x + c * off, e.y + s * off, v.x * 0.5 + c * 2.5, v.y * 0.5 + s * 2.5, i % 2 ? 1.2 : -1.2);
+  });
+  if (e.flail) {
+    const hd = e.flail.head;
+    const hv = velocity(hd, h);
+    const label = e.type === 'boss' ? "Breaker's head" : 'loose head';
+    spawnWreck(w, 'head', hd.x, hd.y, hv.x, hv.y, 0.8, { m: hd.m, r: hd.r, label });
+  }
 }
 
 function explode(w, m, credit) {
