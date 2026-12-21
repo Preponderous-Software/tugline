@@ -184,12 +184,17 @@ export function createMusic() {
     }
   }
 
+  const TC = { pad: 1.2, pulse: 0.5, perc: 0.5, arp: 0.5, dark: 2 }; // seconds: slow, so no clicks
+  const set = {}; // last target sent per layer, so automation is only queued when it moves
   function setLayers() {
     const t = ctx.currentTime;
-    // Slow time constants so layers fade in and out with no clicks.
-    layer.pad.gain.setTargetAtTime(want.layers.pad, t, 1.2);
-    for (const n of ['pulse', 'perc', 'arp']) layer[n].gain.setTargetAtTime(want.layers[n], t, 0.5);
-    layer.dark.gain.setTargetAtTime(want.layers.dark, t, 2);
+    for (const n of Object.keys(TC)) {
+      const v = want.layers[n];
+      if (set[n] !== undefined && Math.abs(set[n] - v) < 0.02) continue;
+      layer[n].gain.cancelScheduledValues(t);
+      layer[n].gain.setTargetAtTime(v, t, TC[n]);
+      set[n] = v;
+    }
   }
 
   return {
