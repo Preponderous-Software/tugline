@@ -66,6 +66,7 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
 - `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`), the owned-upgrades strip (`upgrades.js`) and the run screens (`run-ui.js`, `run-ui.css`).
 - `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
 - `src/killcam.js`: the slow-motion lean on a wave's finishing kill. `main.js` feeds the fixed-step sim `dt × scale` and holds the cards and results screen until it ends; the views take its `{ k, x, y }` as an extra `render` argument.
+- `src/music.js`: generated swing music on the same master gain as `audio.js`, so mute covers it. `intensity()` is the pure mapping from head speed, recent hits, run phase and boss to layer levels; the rest schedules notes a little ahead on a timer.
 
 ## Starting numbers (ship radius = 1 m)
 
