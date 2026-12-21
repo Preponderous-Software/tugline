@@ -64,7 +64,7 @@ A run is 8 waves in the debris belt, then a boss.
 ### Settings
 
 - **2D / 3D** (corner button): 3D is the default. The 2D view is a full fallback that never downloads three.js. The game remembers your choice and switches to 2D if WebGL won't start.
-- **Sound** (speaker button in the corner, or **M**): on or off. The game remembers your choice.
+- **Sound** (speaker button in the corner, or **M**): on or off, for the impact sounds and the swing music (a soft pad that builds a pulse, percussion and an arpeggio as the head swings faster and hits chain, and goes quiet on menus and cards). The game remembers your choice.
 
 ## Run it locally
 
@@ -84,4 +84,4 @@ Planned, not built yet:
 
 ## License
 
-The code is [MIT](LICENSE). The art (the icon in `tools/icon.ico`, the inline SVG graphics and the screenshots in `docs/`) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Sounds are generated in code. three.js r170 is vendored in `vendor/three` under its own MIT license (`vendor/three/LICENSE`).
+The code is [MIT](LICENSE). The art (the icon in `tools/icon.ico`, the inline SVG graphics and the screenshots in `docs/`) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Sounds and music are generated in code. three.js r170 is vendored in `vendor/three` under its own MIT license (`vendor/three/LICENSE`).

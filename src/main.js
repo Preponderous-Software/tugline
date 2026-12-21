@@ -1,6 +1,7 @@
 import { createWorld, step, applyParam } from './sim/world.js';
 import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
-import { unlockAudio, playEvent } from './audio.js';
+import { unlockAudio, playEvent, isMuted } from './audio.js';
+import { createMusic } from './music.js';
 import { createInput } from './input.js';
 import { createKillCam, finisher } from './killcam.js';
 import { createHud } from './ui/hud.js';
@@ -32,6 +33,7 @@ const fx = createFx();
 const killCam = createKillCam();
 let lastBars = '0.00';
 let held = []; // run-UI events (wave cleared, run over) waiting for the kill cam to finish
+const music = createMusic();
 const hud = createHud(app);
 let view = null;
 
@@ -164,6 +166,7 @@ function frame(now) {
     fxEvent(fx, e);
     hud.onEvent(e);
     playEvent(e);
+    music.onEvent(e);
     // The cards and the results screen wait until the kill cam has had its moment.
     if (killCam.active && (e.type === 'cleared' || e.type === 'over')) held.push(e);
     else runUi.onEvent(e); // run mode
@@ -184,6 +187,7 @@ function frame(now) {
     updateGrabBtn();
   }
   runUi.update(dt, view); // run mode
+  music.update(dt, world, help.isOpen || runUi.menuOpen, isMuted());
   perf.frames++;
   perf.time += dt;
   if (!document.body.dataset.ready && view) document.body.dataset.ready = '1';

@@ -36,6 +36,9 @@ export function allowClank(recent, now) {
   return true;
 }
 
+/** The shared context and master gain (null until unlocked), so other layers honour the same mute. */
+export const getAudio = () => (ctx && master ? { ctx, master } : null);
+
 /** Browsers leave a context suspended (iOS: 'interrupted') after a call, a screen lock or a refused start. */
 function resume() {
   if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume()?.catch(() => {});
