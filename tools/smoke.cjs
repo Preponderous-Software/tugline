@@ -841,6 +841,12 @@ async function grabFlow(page, label, shot) {
     // Shift P2 and its whole chain 10 m right (inside the arena), look, then put everything back.
     const shiftP2 = (d) => page.evaluate((d) => { const v = window.__tugline.world.versus; for (const b of [v.p2, ...v.flail.nodes]) { b.x += d; b.px += d; } }, d);
     await page.setViewportSize({ width: 390, height: 844 });
+    const bar = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const a = r('.vs-score'), c = r('.corner');
+      return { overlap: a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom, fits: a.left >= 0 && a.right <= innerWidth, oneLine: a.height < 40 };
+    });
+    check(`versus (${view}): on a portrait phone the score sits clear of the corner chips, on one line`, !bar.overlap && bar.fits && bar.oneLine, JSON.stringify(bar));
     await shiftP2(10);
     await page.waitForTimeout(150);
     const far = await page.evaluate(() => {

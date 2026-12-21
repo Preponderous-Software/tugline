@@ -445,7 +445,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     let used = 0;
     // HUD pieces along the top that a pointer must not hide under, highest first.
     const boxOf = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-    const hudBoxes = ['.corner', '.coach.show', '.owned:not([hidden])', '.toast.show:not(.low)']
+    const hudBoxes = ['.corner', '.vs-score:not([hidden])', '.coach.show', '.owned:not([hidden])', '.toast.show:not(.low)']
       .map(boxOf)
       .filter((r) => r?.height)
       .sort((a, b) => a.top - b.top);

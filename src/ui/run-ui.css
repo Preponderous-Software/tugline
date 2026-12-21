@@ -167,3 +167,11 @@ body[data-mode='touch'] .big { padding-left: 18px; }
 .vs-score .p1 i, .vs-score .p1 b, .vs-final .p1 { color: var(--orange); }
 .vs-score .p2 i, .vs-score .p2 b, .vs-final .p2 { color: var(--p2); }
 body[data-screen='over'] .vs-score { display: none; }
+
+/* Narrow screens: the corner chips fill the top row, so the score sits just under them. */
+.vs-score b { white-space: nowrap; }
+@media (max-width: 640px) {
+  .vs-score { top: calc(max(12px, env(safe-area-inset-top)) + 54px); gap: 10px; }
+  body[data-game='versus'] .toast:not(.low) { top: calc(max(12px, env(safe-area-inset-top)) + 90px); }
+  .vs-score .mid { white-space: nowrap; }
+}
