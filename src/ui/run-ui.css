@@ -96,6 +96,8 @@ body[data-mode='touch'] .big { padding-left: 18px; }
 .ptr[data-type='turret'] { border-left-color: #3fb6a8; }
 .ptr[data-type='mine'] { border-left-color: #ffd23f; }
 .ptr[data-type='boss'] { border-left-width: 26px; border-left-color: #ff3030; }
+.ptr[data-type='p1'] { border-left-width: 24px; border-left-color: var(--orange); }
+.ptr[data-type='p2'] { border-left-width: 24px; border-left-color: var(--p2); }
 
 /* Portrait phones: stack everything, keep the tap targets big. */
 @media (max-width: 640px), (orientation: portrait) {
