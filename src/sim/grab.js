@@ -10,6 +10,7 @@
 //    re-latches when it's close.
 import { vel, setVel, setBodyMass, sweep } from './phys.js';
 import { createDebris, tickDebris, integrateDebris, collideDebris, solids } from './debris.js';
+import { hyp } from './detmath.js';
 
 export const GRAB_DEFAULTS = Object.freeze({
   grabReach: 0.7, // m of gap between head and debris that still counts as touching
@@ -70,7 +71,7 @@ function nearestReachable(w) {
   let bestGap = w.p.grabReach;
   for (const d of w.debris) {
     if (d.held || d.gone) continue;
-    const gap = Math.hypot(d.x - head.x, d.y - head.y) - d.r - w.p.headRadius;
+    const gap = hyp(d.x - head.x, d.y - head.y) - d.r - w.p.headRadius;
     if (gap <= bestGap) {
       bestGap = gap;
       best = d;
@@ -79,7 +80,7 @@ function nearestReachable(w) {
   // A stunned enemy can be grabbed like salvage (run mode; mines and the boss can't).
   for (const e of w.enemies ?? []) {
     if (e.dead || e.held || !e.grabbable || !(e.stun > 0)) continue;
-    const gap = Math.hypot(e.x - head.x, e.y - head.y) - e.r - w.p.headRadius;
+    const gap = hyp(e.x - head.x, e.y - head.y) - e.r - w.p.headRadius;
     if (gap <= bestGap) {
       bestGap = gap;
       best = e;
@@ -136,7 +137,7 @@ export function throwHeld(w, h) {
   g.held = null;
   g.blend = 1;
   w.stats.throws++;
-  emit(w, { type: 'throw', id: d.id, kind: d.kind, enemy: !!d.grabbable, x: d.x, y: d.y, speed: Math.hypot(v.x, v.y) });
+  emit(w, { type: 'throw', id: d.id, kind: d.kind, enemy: !!d.grabbable, x: d.x, y: d.y, speed: hyp(v.x, v.y) });
 }
 
 /** The held enemy recovers (or died): it drops off the head, keeping the head's velocity, not counted as a throw. */
@@ -175,7 +176,7 @@ function relatch(w, h) {
   const vs = vel(ship, h);
   const vh = vel(head, h);
   const n = w.nodes.length - 1;
-  const dist = Math.hypot(head.x - ship.x, head.y - ship.y);
+  const dist = hyp(head.x - ship.x, head.y - ship.y);
   w.len = Math.min(w.p.reelMax, Math.max(w.len, dist));
   for (let i = 1; i < n; i++) {
     const t = i / n;
@@ -243,7 +244,7 @@ export function grabTick(w, input, dt) {
   if (g.free) {
     g.freeT += dt;
     g.recalling = g.auto || (input.reel || 0) > 0.1;
-    const dist = Math.hypot(head.x - w.ship.x, head.y - w.ship.y);
+    const dist = hyp(head.x - w.ship.x, head.y - w.ship.y);
     if ((g.recalling || g.freeT > p.autoLatchAfter) && dist < p.latchDist) relatch(w, h);
   } else g.recalling = false;
   g.target = !g.held && !g.free ? nearestReachable(w) : null;
@@ -258,13 +259,13 @@ export function grabForces(w, h) {
   const hd = w.head;
   const dx = s.x - hd.x;
   const dy = s.y - hd.y;
-  const d = Math.hypot(dx, dy) || 1;
+  const d = hyp(dx, dy) || 1;
   const want = Math.min(p.recallSpeed, p.recallK * Math.max(0, d - 1.2));
   const vs = vel(s, h);
   const vh = vel(hd, h);
   let fx = hd.m * p.recallGain * ((dx / d) * want - (vh.x - vs.x));
   let fy = hd.m * p.recallGain * ((dy / d) * want - (vh.y - vs.y));
-  const f = Math.hypot(fx, fy);
+  const f = hyp(fx, fy);
   if (f > p.recallForceMax) {
     fx *= p.recallForceMax / f;
     fy *= p.recallForceMax / f;
@@ -279,7 +280,7 @@ export function grabForces(w, h) {
 export function stepFree(w, h) {
   integrateDebris(w, h);
   const hd = w.head;
-  if (w.grab.free && Math.hypot(hd.x - hd.px, hd.y - hd.py) > hd.r * 0.5) sweep(hd, solids(w));
+  if (w.grab.free && hyp(hd.x - hd.px, hd.y - hd.py) > hd.r * 0.5) sweep(hd, solids(w));
 }
 
 /** Substep, after world.js's collisions: debris collisions, then pin held debris to the head. */

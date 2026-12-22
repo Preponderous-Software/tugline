@@ -56,6 +56,7 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
 ## Code layout
 
 - `src/sim/`: the pure simulation. No DOM and no randomness, tested with `node --test`.
+  - Determinism: code in `src/sim/` and `src/game/` must give bit-identical results in every JS engine, so a run can be re-checked in Node. The only `Math` functions allowed there are the exactly rounded ones (`sqrt`, `abs`, `floor`, `round`, `min`, `max`, `imul` and the like). For length, sine, cosine and arctangent use `hyp`, `sin`, `cos` and `atan2` from `detmath.js`; don't use `Math.hypot`, `Math.sin`, `exp`, `pow`, `log` or `**`. `test/determinism.test.js` checks this and replays a golden run: after a deliberate change to physics, waves or upgrades, update its recorded values.
   - Every body is a Verlet particle.
   - The chain is a set of max-length position constraints, so it can go slack. The tug, links and head all have mass, so the head pulls the tug as hard as the tug pulls the head.
   - It runs at a fixed 120 Hz, split into 6 substeps with 2 constraint passes each.

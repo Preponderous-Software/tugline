@@ -6,6 +6,7 @@ import { kit, velocity } from './world.js';
 import { impactDamage, hitstopMs, thrustForce } from './rules.js';
 import { burst, spawnWreck } from './debris.js';
 import { applyGravity } from './gravity.js';
+import { hyp, sin, cos, atan2 } from './detmath.js';
 
 const { body, integrate, quadDrag, maxLength, contact, closing, resolve, arenaWall, emit } = kit;
 
@@ -86,7 +87,7 @@ export function spawnEnemy(w, type, x, y, { hpMul = 1 } = {}) {
     dead: false,
   });
   if (T.flail) {
-    const d = Math.hypot(x, y) || 1;
+    const d = hyp(x, y) || 1;
     e.flail = makeFlail(e, T.flail, -x / d, -y / d);
     e.flail.head.cool = 0;
   }
@@ -117,7 +118,7 @@ export function tickEnemies(w, dt) {
     if (e.stun > 0 || e.held) continue;
     const dx = s.x - e.x;
     const dy = s.y - e.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = hyp(dx, dy) || 1;
     const ux = dx / d;
     const uy = dy / d;
     const v = velocity(e, h);
@@ -134,7 +135,7 @@ export function tickEnemies(w, dt) {
           const lead = Math.min(0.8, d / 12);
           const lx = s.x + sv.x * lead - e.x;
           const ly = s.y + sv.y * lead - e.y;
-          const ld = Math.hypot(lx, ly) || 1;
+          const ld = hyp(lx, ly) || 1;
           e.state = 'charge';
           e.timer = T.chargeFor;
           e.cx = lx / ld;
@@ -145,7 +146,7 @@ export function tickEnemies(w, dt) {
         // Mostly committed to the line it picked, with a little homing.
         const hx = e.cx * 0.75 + ux * 0.25;
         const hy = e.cy * 0.75 + uy * 0.25;
-        const hn = Math.hypot(hx, hy) || 1;
+        const hn = hyp(hx, hy) || 1;
         f = { x: (hx / hn) * T.charge, y: (hy / hn) * T.charge };
         if (e.timer <= 0) {
           e.state = 'recover';
@@ -166,8 +167,8 @@ export function tickEnemies(w, dt) {
       }
     } else if (e.type === 'rival' || e.type === 'boss') {
       // Circle the player; the flail swings out on its own.
-      const a = Math.atan2(e.y - s.y, e.x - s.x) + e.dir * 0.9;
-      f = steer(s.x + Math.cos(a) * T.orbit, s.y + Math.sin(a) * T.orbit, T.k, T.thrust);
+      const a = atan2(e.y - s.y, e.x - s.x) + e.dir * 0.9;
+      f = steer(s.x + cos(a) * T.orbit, s.y + sin(a) * T.orbit, T.k, T.thrust);
     } else if (e.type === 'turret') {
       f = steer(s.x - ux * T.keep, s.y - uy * T.keep, 4, T.thrust);
       e.fire -= dt;
@@ -222,7 +223,7 @@ export function substepEnemies(w, h) {
     for (const b of [...live, ...w.shots]) {
       const dx = w.head.x - b.x;
       const dy = w.head.y - b.y;
-      const d = Math.hypot(dx, dy);
+      const d = hyp(dx, dy);
       if (d <= 0.01 || d > range) continue;
       const a = (p.magnet * (1 - d / range)) / b.m;
       b.ax += (dx / d) * a;
@@ -316,8 +317,8 @@ function wreckage(w, e) {
   const base = w.kills * 2.39996;
   parts.forEach((kind, i) => {
     const a = base + (i * 2 * Math.PI) / parts.length;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
+    const c = cos(a);
+    const s = sin(a);
     const off = e.r * 0.6;
     spawnWreck(w, kind, e.x + c * off, e.y + s * off, v.x * 0.5 + c * 2.5, v.y * 0.5 + s * 2.5, i % 2 ? 1.2 : -1.2);
   });
@@ -336,14 +337,14 @@ function explode(w, m, credit) {
   w.kills++;
   emit(w, { type: 'break', id: m.id, x: m.x, y: m.y, enemy: true, kind: 'mine', boom: T.blast });
   const s = w.ship;
-  const ds = Math.hypot(s.x - m.x, s.y - m.y);
+  const ds = hyp(s.x - m.x, s.y - m.y);
   if (ds < T.blast + s.r) {
     w.ship.cool = 0;
     hurtShip(w, T.blastDmg * Math.max(0.2, 1 - ds / (T.blast + s.r)));
   }
   for (const e of w.enemies) {
     if (e.dead || e === m) continue;
-    const d = Math.hypot(e.x - m.x, e.y - m.y);
+    const d = hyp(e.x - m.x, e.y - m.y);
     if (d >= T.blast + e.r) continue;
     const nx = (e.x - m.x) / (d || 1);
     const ny = (e.y - m.y) / (d || 1);
@@ -383,7 +384,7 @@ function burstEnemies(w, tank, h) {
     if (e.dead) continue;
     const dx = e.x - tank.x;
     const dy = e.y - tank.y;
-    const dist = Math.hypot(dx, dy) || 1;
+    const dist = hyp(dx, dy) || 1;
     const reach = p.tankBurstR + e.r;
     if (dist > reach) continue;
     const nx = dx / dist;
@@ -527,7 +528,7 @@ function collideRun(w, h, live) {
         break;
       }
     }
-    if (Math.hypot(sh.x, sh.y) > R) sh.dead = true;
+    if (hyp(sh.x, sh.y) > R) sh.dead = true;
   }
 
   for (const e of live) {

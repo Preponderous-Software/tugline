@@ -1,8 +1,10 @@
 // Pure game rules: steering force, impact damage and hitstop.
 
+import { hyp } from './detmath.js';
+
 /** Clamp a 2D offset to a maximum length. */
 export function clampOffset(ox, oy, max) {
-  const m = Math.hypot(ox, oy);
+  const m = hyp(ox, oy);
   if (m <= max || m === 0) return { x: ox, y: oy };
   return { x: (ox / m) * max, y: (oy / m) * max };
 }
@@ -15,7 +17,7 @@ export function thrustForce(ox, oy, vx, vy, p) {
   const c = 2 * Math.sqrt(p.springK * p.shipMass);
   let fx = p.springK * ox - c * vx;
   let fy = p.springK * oy - c * vy;
-  const m = Math.hypot(fx, fy);
+  const m = hyp(fx, fy);
   if (m > p.thrustMax) {
     fx = (fx / m) * p.thrustMax;
     fy = (fy / m) * p.thrustMax;

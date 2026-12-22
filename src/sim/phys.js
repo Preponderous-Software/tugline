@@ -2,6 +2,8 @@
 // in world.js (velocity, contact, resolve, arena wall) so debris.js and grab.js
 // don't have to import world.js, which imports them.
 
+import { hyp } from './detmath.js';
+
 export function vel(b, h) {
   return { x: (b.x - b.px) / h, y: (b.y - b.py) / h };
 }
@@ -20,7 +22,7 @@ export function setBodyMass(b, m) {
 export function contact(a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const d = Math.hypot(dx, dy);
+  const d = hyp(dx, dy);
   const pen = a.r + b.r - d;
   if (pen <= 0) return null;
   if (d === 0) return { nx: 1, ny: 0, pen };
@@ -60,7 +62,7 @@ const BRAKE = 2.5; // per second, damping on outward speed while past the edge
 
 /** Keep a body in the round arena: a soft pull past radius R, a hard bounce at R + ARENA_SOFT. */
 export function wall(b, R, h) {
-  const d = Math.hypot(b.x, b.y);
+  const d = hyp(b.x, b.y);
   const lim = R - b.r;
   if (d <= lim) return;
   const nx = b.x / d;
