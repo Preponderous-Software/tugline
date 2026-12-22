@@ -85,6 +85,7 @@ Two players, one screen, best of 5. Player 1 flies as usual (mouse, touch or a g
 - **Ghost:** a daily run (same seed, not Endless) saves its replay when it beats the stored best (one ghost is kept, for the latest seed). The next run on that seed shows that run as a faint pale-blue tug, chain and head, in step with your own clock, so you can race your best. **G** hides or shows it. The start card shows the score to beat.
 - Replays are exact: they store the inputs, not the video, so a run is about 60 KB at most, and they stay in your browser (local storage) unless you save one to a file.
 - **Checking a score:** `node tools/verify-run.mjs <replay.json>` plays a saved file again without a browser and says whether it reaches the score written in it (exit code 1 if not).
+- **Daily board (not live yet):** off unless a board address is set, so the live game shows nothing of it. With one, a finished daily run can be submitted under 3 initials from the results screen, and the start screen lists today's best. To try it, run `node board/server.mjs` and open the game with `?board=http://127.0.0.1:8787`.
 
 ### Settings
 

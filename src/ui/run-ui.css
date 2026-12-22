@@ -53,6 +53,26 @@ body[data-notice] .toast { display: block; z-index: 10; } /* styles.css hides to
 body[data-mode='touch'] .k { display: none; }
 body[data-mode='touch'] .big { padding-left: 18px; }
 
+/* The daily board (only there when a board address is set). */
+.board-submit { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; max-width: min(360px, 100%); }
+.board-submit input { width: 5.6em; min-height: 40px; padding: 4px 6px; border-radius: 10px; border: 2px solid var(--line); background: rgba(20, 18, 16, 0.85); color: var(--ink); font: 800 18px/1 system-ui, sans-serif; letter-spacing: 0.2em; text-align: center; text-transform: uppercase; user-select: text; -webkit-user-select: text; }
+.board-submit input::placeholder { color: var(--dim); opacity: 0.5; }
+.board-submit input:focus-visible { outline: 3px solid var(--cool); outline-offset: 2px; }
+.board-submit .link { min-height: 40px; }
+.board-submit .link:disabled { opacity: 0.5; cursor: default; }
+.board-submit p { flex-basis: 100%; margin: 0; color: var(--cool); font-weight: 700; font-variant-numeric: tabular-nums; }
+.board-submit p:empty { display: none; }
+.board-submit p.bad { color: #ffb0a0; font-weight: 600; font-size: 14px; }
+.board-submit.sent input, .board-submit.sent button { display: none; }
+.board-today { width: min(860px, 100%); }
+.board-today[hidden] { display: none; }
+.board-today h2 { margin: 0 0 4px; font: 600 12px/1.2 system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.board-today ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.board-today li { display: flex; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 160, 64, 0.2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.board-today li:first-child { border-color: var(--orange); }
+.board-today i { font-style: normal; color: var(--dim); font-size: 12px; }
+.board-today span { color: var(--cool); }
+
 .run-over .table { list-style: none; margin: 6px 0 0; padding: 0; width: min(360px, 100%); }
 .run-over .table li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid rgba(255, 160, 64, 0.12); font-variant-numeric: tabular-nums; }
 .run-over .table li small { color: var(--dim); }
@@ -135,6 +155,9 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   .run-over .big small { display: none; }
   .run-over .table li { padding: 2px 10px; font-size: 14px; }
   .run-over .table li:nth-child(n + 4):not(.me) { display: none; }
+  /* With the board's form there too, only your own row of the table fits. */
+  .run-over.has-board .table li:nth-child(n + 2):not(.me) { display: none; }
+  .board-today li { padding: 1px 8px; font-size: 13px; }
 }
 
 /* A phone on its side: everything shorter, so titles aren't cut off and the arena shows above the cards. */
@@ -151,6 +174,7 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   /* Buttons before the table, so "Run again" never needs scrolling to. */
   .run-over .run-actions { order: 1; }
   .run-over .run-links { order: 1; }
+  .run-over .board-submit { order: 1; }
   .run-over .table { order: 2; }
   .run-cards { padding-top: 8px; gap: 6px; }
   .card { min-height: 0; gap: 4px; padding: 8px 12px 10px; }

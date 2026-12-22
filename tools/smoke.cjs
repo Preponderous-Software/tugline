@@ -3,6 +3,8 @@
 const { chromium, devices } = require(process.env.PW || 'playwright');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8800/';
 const OUT = process.argv[2] || path.join(__dirname, '..', 'shots');
@@ -1024,6 +1026,116 @@ async function grabFlow(page, label, shot) {
     await snap(page, { path: path.join(OUT, 'tiny-phone-victory.png') });
     check('tiny phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
+  }
+
+  // 10. The daily board (src/ui/board-client.js): a real board server on a free port, a short daily run that
+  // is submitted from the results screen, then the start screen's list. Without ?board= none of it shows.
+  {
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'tugline-smoke-board-'));
+    const server = spawn(process.execPath, [path.join(__dirname, '..', 'board', 'server.mjs')], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', BOARD_DATA: data }, stdio: ['ignore', 'pipe', 'inherit'] });
+    try {
+      const url = await new Promise((resolve, reject) => {
+        server.stdout.on('data', (d) => {
+          const m = /http:\/\/127\.0\.0\.1:\d+/.exec(String(d));
+          if (m) resolve(m[0]);
+        });
+        server.on('exit', (code) => reject(new Error(`the board server stopped (${code})`)));
+      });
+      /** Fly a daily run for a few seconds of game time, end it, and wait for the results. */
+      const shortRun = async (page) => {
+        await page.click('#start-run');
+        for (let i = 0; i < 20; i++) {
+          const a = i / 3;
+          await page.mouse.move(550 + Math.cos(a) * 200, 325 + Math.sin(a) * 150);
+          await page.waitForTimeout(100);
+        }
+        await page.waitForFunction(() => window.__tugline.world.t > 2, null, { timeout: SLOW });
+        await endRun(page);
+        await page.waitForSelector('.run-over:not([hidden])', { timeout: SLOW });
+      };
+      const boardParts = () => ({ form: !!document.querySelector('.board-submit'), list: !!document.querySelector('.board-today')?.getClientRects().length });
+      const size = { viewport: { width: 1100, height: 650 } };
+
+      const off = await open(browser, BASE + '?view=2d', size);
+      await shortRun(off.page);
+      const offOver = await off.page.evaluate(boardParts);
+      await off.page.click('#menu-btn');
+      const offMenu = await off.page.evaluate(boardParts);
+      check('board: without ?board= there is no Submit, no list and no board request', !offOver.form && !offMenu.list && !off.requested.some((u) => u.includes('/api/')), JSON.stringify({ offOver, offMenu }));
+      await off.ctx.close();
+
+      const { ctx, page, errors } = await open(browser, BASE + `?view=2d&board=${encodeURIComponent(url)}`, size);
+      await shortRun(page);
+      await page.fill('.board-submit input', 'q1z');
+      const typed = await page.inputValue('.board-submit input');
+      await page.click('#submit-board');
+      const short = await page.textContent('.board-submit p');
+      check('board: initials are upper-case letters only, and two are refused', typed === 'QZ' && /3 letters/.test(short), `${typed} / ${short}`);
+      // Typing, including M, H, G, F and a digit, stays in the field.
+      await page.fill('.board-submit input', '');
+      await page.focus('.board-submit input');
+      await page.keyboard.type('mh1g');
+      const keys = await page.evaluate(() => ({ value: document.querySelector('.board-submit input').value, help: !document.querySelector('.help').hidden, over: !document.querySelector('.run-over').hidden, muted: document.getElementById('mute-btn').getAttribute('aria-pressed') }));
+      check('board: typing initials sets off no shortcuts', keys.value === 'MHG' && !keys.help && keys.over && keys.muted === 'false', JSON.stringify(keys));
+      await snap(page, { path: path.join(OUT, 'board-results-form.png') });
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /^Rank |problem|could not|not |refused/i.test(document.querySelector('.board-submit p')?.textContent || ''), null, { timeout: SLOW });
+      const sent = await page.evaluate(() => ({ text: document.querySelector('.board-submit p').textContent, again: document.querySelector('#submit-board').disabled, score: document.querySelector('.run-over .score').textContent }));
+      check('board: Enter submits, the server replays the run and the rank shows, once', sent.text === `Rank 1 · score ${sent.score}` && sent.again, JSON.stringify(sent));
+      await snap(page, { path: path.join(OUT, 'board-results-sent.png') });
+      await page.click('#menu-btn');
+      await page.waitForSelector('.board-today li', { state: 'visible', timeout: SLOW });
+      const listed = await page.textContent('.board-today');
+      check("board: the start screen lists today's board with the name", /Today's board/.test(listed) && /MHG/.test(listed), listed);
+      await snap(page, { path: path.join(OUT, 'board-start.png') });
+      check('board: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+      await ctx.close();
+
+      // The smallest phone: a won daily run's four buttons, the form and the answer, without scrolling;
+      // the initials are remembered; and a gamepad can turn the letters.
+      const tiny = await open(browser, BASE + `?view=2d&board=${encodeURIComponent(url)}`, { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+      await tiny.page.evaluate(() => localStorage.setItem('tugline.board.name', 'TIN'));
+      await tiny.page.waitForSelector('.board-today li', { state: 'visible', timeout: SLOW });
+      await snap(tiny.page, { path: path.join(OUT, 'board-start-tiny.png') });
+      await tiny.page.tap('#start-run');
+      await tiny.page.waitForTimeout(600);
+      await winRun(tiny.page);
+      const fit = () => tiny.page.evaluate(() => { const o = document.querySelector('.run-over'); return { scroll: o.scrollHeight, client: o.clientHeight, name: o.querySelector('input').value }; });
+      const before = await fit();
+      check('board: tiny phone, a victory offers Submit with the remembered initials and no scrolling', before.name === 'TIN' && before.scroll <= before.client, JSON.stringify(before));
+      await snap(tiny.page, { path: path.join(OUT, 'board-tiny-form.png') });
+      // A fixture win is not something the server's replay can reach, so this is the refusal path.
+      await tiny.page.tap('#submit-board');
+      await tiny.page.waitForSelector('.board-submit p.bad', { timeout: SLOW });
+      const refused = await tiny.page.evaluate(() => ({ text: document.querySelector('.board-submit p').textContent, retry: !document.querySelector('#submit-board').disabled }));
+      check("board: a refused run shows the server's reason and Submit stays usable", /had not finished/.test(refused.text) && refused.retry, JSON.stringify(refused));
+      await snap(tiny.page, { path: path.join(OUT, 'board-tiny-refused.png') });
+      await tiny.page.evaluate(() => {
+        window.__pad = new Set();
+        navigator.getGamepads = () => [{ index: 0, connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: window.__pad.has(i), value: window.__pad.has(i) ? 1 : 0 })) }];
+        document.querySelector('.board-submit input').focus();
+      });
+      const tap = async (i) => {
+        for (const on of [true, false]) {
+          await tiny.page.evaluate(([i, on]) => new Promise((done) => {
+            window.__pad[on ? 'add' : 'delete'](i);
+            requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+          }), [i, on]);
+        }
+      };
+      await tap(12); // up: T -> U
+      await tap(0); // A: next letter
+      await tap(13); // down: I -> H
+      await tap(0);
+      await tap(0);
+      const pad = await tiny.page.evaluate(() => ({ name: document.querySelector('.board-submit input').value, focus: document.activeElement.id }));
+      check('board: a gamepad turns the initials and A moves on to Submit', pad.name === 'UHN' && pad.focus === 'submit-board', JSON.stringify(pad));
+      check('board: tiny phone, no console errors', tiny.errors.filter((e) => !/400/.test(e)).length === 0, tiny.errors.slice(0, 3).join(' | '));
+      await tiny.ctx.close();
+    } finally {
+      server.kill();
+      fs.rmSync(data, { recursive: true, force: true });
+    }
   }
 
   await browser.close();

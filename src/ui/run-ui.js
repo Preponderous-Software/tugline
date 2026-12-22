@@ -11,6 +11,7 @@ import { ENEMY_TYPES } from '../sim/enemies.js';
 import { coachFinished } from './coach.js';
 import { icon, createOwned } from './upgrades.js';
 import { keepBelow } from './hud.js';
+import { boardUrl, canSubmit, cleanInitials, fetchBoard, isDate, loadInitials, saveInitials, submitRun, turnLetter, validInitials } from './board-client.js';
 
 const BEST_KEY = 'tugline.best.v1';
 const QUICK_KEY = 'tugline.best.quick.v1'; // ?quick=1 test runs keep their own table
@@ -87,6 +88,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   const tuned = params.has('tune'); // Tune can change the physics mid-run: such runs are not recorded
   const seedParam = params.get('seed');
   const seed = () => seedParam || dailySeed();
+  const board = boardUrl(); // '' = no board, and nothing about it shows
 
   const el = (tag, cls, html = '') => {
     const n = document.createElement(tag);
@@ -108,6 +110,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
        <button type="button" id="start-versus" class="big"><span class="k">4</span><b>Versus</b><small>Two players, one screen. Best of 5</small></button>
      </div>
      <p class="best-line"></p>
+     <div class="board-today" hidden><h2>Today's board</h2><ol></ol></div>
      <p class="help-line"><span></span><button type="button" id="open-replay" class="link">Open replay</button></p>
      <input type="file" id="replay-file" accept=".json,application/json" hidden />`,
   );
@@ -179,6 +182,24 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     start.querySelector('.help-line span').textContent = document.body.dataset.mode === 'touch' ? 'Tap ? for how to play' : 'Press H or ? any time for how to play';
   }
   refreshStart();
+
+  // Today's board on the start screen: read only, and simply absent if it cannot be had.
+  let boardAsk = 0;
+  async function refreshBoard() {
+    if (!board) return;
+    const box = start.querySelector('.board-today');
+    const ask = ++boardAsk;
+    const date = seed();
+    let list = [];
+    if (isDate(date)) list = await fetchBoard(board, date).catch(() => []);
+    if (ask !== boardAsk) return;
+    box.querySelector('ol').innerHTML = list
+      .slice(0, 5)
+      .map((e, i) => `<li><i>${i + 1}</i><b>${esc(e.name)}</b><span>${fmt(e.score)}</span></li>`)
+      .join('');
+    box.hidden = !list.length;
+  }
+  refreshBoard();
 
   function showBanner(title, sub, seconds = 2.2) {
     banner.querySelector('b').textContent = title;
@@ -258,6 +279,7 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     cards.hidden = over.hidden = true;
     banner.classList.remove('show');
     refreshStart();
+    refreshBoard();
     start.hidden = false;
     setGame('menu');
   }
@@ -391,12 +413,16 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       { id: 'over-sandbox', label: 'Sandbox' },
       ...(lastLog ? [{ id: 'watch', label: 'Watch replay', note: 'The whole run again' }] : []),
     ];
+    const offer = !!board && canSubmit(lastLog);
+    initialsSlot = 0;
+    over.classList.toggle('has-board', offer);
     over.innerHTML = `<h1>${run.result === 'victory' ? 'Belt cleared' : 'Tug lost'}</h1>
       <p class="tag">${run.result === 'victory' ? 'The Breaker is scrap.' : run.endless ? `Endless · reached wave ${run.wave}` : `Wave ${run.wave} of ${run.waves}`} · ${esc(run.seed)}</p>
       <p class="score">${fmt(run.score)}</p>
       <p class="best-line">${rank === 0 ? 'New best!' : `Best: ${fmt(table[0].score)}`}</p>
       <ol class="table">${top.map((e) => `<li class="${e === entry ? 'me' : ''}"><span>${fmt(e.score)}</span><small>${e.won ? 'cleared' : 'wave ' + e.wave} · ${esc(e.seed)}</small></li>`).join('')}</ol>
       <div class="run-actions">${actions.map((a, i) => `<button type="button" id="${a.id}" class="big${i ? '' : ' primary'}"><span class="k">${i + 1}</span><b>${a.label}</b>${a.note ? `<small>${a.note}</small>` : ''}</button>`).join('')}</div>
+      ${offer ? boardForm() : ''}
       ${lastLog ? '<div class="run-links"><button type="button" id="save-replay" class="link">Save replay</button></div>' : ''}`;
     // A continued run began as a normal one, so Run again goes back to a normal run.
     over.dataset.endless = run.endless && !run.continued ? '1' : '';
@@ -405,6 +431,59 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     bannerT = 0;
     chip.classList.remove('confirm');
     chip.textContent = 'Menu';
+  }
+
+  const boardForm = () =>
+    `<form class="board-submit" novalidate>
+       <input name="initials" maxlength="3" size="3" placeholder="ABC" aria-label="Your initials, 3 letters" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="send" value="${loadInitials()}">
+       <button type="submit" id="submit-board" class="link">Submit to board</button>
+       <p role="status"></p>
+     </form>`;
+
+  /** One submit per run: the form stays spent once the board has taken it. */
+  async function submitToBoard(form) {
+    const input = form.querySelector('input');
+    const button = form.querySelector('button');
+    const status = form.querySelector('p');
+    const say = (text, bad = false) => {
+      status.textContent = text;
+      status.classList.toggle('bad', bad);
+      status.scrollIntoView({ block: 'nearest' });
+    };
+    if (button.disabled) return;
+    const name = cleanInitials(input.value);
+    if (!validInitials(name)) {
+      input.focus();
+      return say('Initials must be 3 letters, A to Z.', true);
+    }
+    saveInitials(name);
+    button.disabled = input.disabled = true;
+    say('Checking your run…');
+    try {
+      const r = await submitRun(board, name, lastLog);
+      form.classList.add('sent');
+      say(r.rank ? `Rank ${r.rank} · score ${fmt(r.score)}` : `Score ${fmt(r.score)} · today's board is full of better runs`);
+    } catch (err) {
+      button.disabled = input.disabled = false;
+      say(err.message, true);
+    }
+  }
+
+  // Gamepad initials, arcade style: on the field, up / down turns a letter, A moves on, B goes back.
+  let initialsSlot = 0;
+  function padInitials(input, edge) {
+    const dir = edge('up') ? 1 : edge('down') ? -1 : 0;
+    if (dir) input.value = turnLetter(input.value, initialsSlot, dir);
+    else if (edge('a')) {
+      if (initialsSlot >= input.value.length) input.value = turnLetter(input.value, initialsSlot, 1);
+      if (++initialsSlot > 2) {
+        initialsSlot = 0;
+        return input.form.querySelector('button').focus();
+      }
+    } else if (edge('b') && initialsSlot > 0) initialsSlot--;
+    else return;
+    // Show which letter is being turned.
+    input.setSelectionRange(initialsSlot, initialsSlot + 1);
   }
 
   function showVersusOver() {
@@ -447,6 +526,15 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     else if (e.target.closest('#watch')) watchReplay();
     else if (e.target.closest('#save-replay')) saveReplay();
   });
+  over.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitToBoard(e.target);
+  });
+  over.addEventListener('focusin', () => (initialsSlot = 0));
+  over.addEventListener('input', (e) => {
+    const clean = cleanInitials(e.target.value);
+    if (e.target.value !== clean) e.target.value = clean;
+  });
   cards.addEventListener('click', (e) => {
     const c = e.target.closest('.card');
     if (c) pick(+c.dataset.i);
@@ -485,7 +573,9 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   window.addEventListener('keydown', (e) => {
     if (help?.isOpen || e.ctrlKey || e.metaKey || e.altKey) return;
     const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-    if (step && !(e.target instanceof HTMLInputElement)) {
+    // Typing initials: letters, digits and left / right belong to the field; up / down still move focus.
+    if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    if (step) {
       if (activeButtons().length) {
         e.preventDefault();
         moveFocus(step);
@@ -509,7 +599,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   });
 
   function activeButtons() {
-    for (const s of [cards, over, start]) if (visible(s)) return [...s.querySelectorAll('button')];
+    // The initials field is a stop too; the hidden file input and a spent form are not.
+    for (const s of [cards, over, start]) if (visible(s)) return [...s.querySelectorAll('button:not(:disabled), input[type=text], input:not([type])')].filter((n) => !n.disabled);
     return [];
   }
   function moveFocus(step) {
@@ -535,6 +626,8 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
       start: down(9),
       prev: down(14) || down(12) || x < -0.6 || y < -0.6,
       next: down(15) || down(13) || x > 0.6 || y > 0.6,
+      up: down(12) || y < -0.6,
+      down: down(13) || y > 0.6,
     };
     const edge = (k) => now[k] && !padPrev[k];
     // With the Tune panel open the d-pad and A/B belong to it (Start and Back still work).
@@ -550,7 +643,9 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
     } else {
       if (edge('back') && document.body.dataset.game !== 'menu') chip.click();
       const btns = activeButtons();
-      if (btns.length) {
+      const field = btns.find((n) => n === document.activeElement && n.tagName === 'INPUT');
+      if (field && (edge('up') || edge('down') || edge('a') || edge('b'))) padInitials(field, edge);
+      else if (btns.length) {
         if (edge('prev')) moveFocus(-1);
         if (edge('next')) moveFocus(1);
         if (edge('a')) {
