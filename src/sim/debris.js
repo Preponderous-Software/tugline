@@ -5,6 +5,7 @@
 // tank thrown hard enough bursts.
 import { impactDamage, hitstopMs } from './rules.js';
 import { vel, setVel, contact, resolve, wall, sweep } from './phys.js';
+import { hyp } from './detmath.js';
 
 export const KINDS = Object.freeze({
   tank: { m: 1.2, r: 0.75, label: 'fuel tank' },
@@ -124,7 +125,7 @@ export function integrateDebris(w, h) {
   for (const d of w.debris) {
     if (!live(d)) continue;
     const v = vel(d, h);
-    const s = Math.hypot(v.x, v.y);
+    const s = hyp(v.x, v.y);
     // Thrown debris slows back down to a drift; drifting debris keeps drifting.
     const k = 1 - (s > 3 ? 0.5 : 0.01) * h;
     d.px = d.x;
@@ -134,7 +135,7 @@ export function integrateDebris(w, h) {
     d.ax = 0;
     d.ay = 0;
     d.a += d.spin * h;
-    if (Math.hypot(d.x - d.px, d.y - d.py) > d.r * 0.5) sweep(d, solids(w));
+    if (hyp(d.x - d.px, d.y - d.py) > d.r * 0.5) sweep(d, solids(w));
   }
 }
 
@@ -177,7 +178,7 @@ export function burst(w, tank, h) {
     if (d.dead) continue;
     const dx = d.x - tank.x;
     const dy = d.y - tank.y;
-    const dist = Math.hypot(dx, dy) || 1;
+    const dist = hyp(dx, dy) || 1;
     const reach = p.tankBurstR + d.r;
     if (dist > reach) continue;
     const dmg = p.tankBurstDmg * (1 - (0.5 * dist) / reach);

@@ -7,6 +7,7 @@ import { clampOffset, thrustForce, impactDamage, hitstopMs } from './rules.js';
 import { initGrab, queueGrab, grabTick, grabForces, stepFree, afterCollide, headFree, refitHead } from './grab.js';
 import { createWells, applyGravity } from './gravity.js';
 import { wall } from './phys.js';
+import { hyp } from './detmath.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -103,7 +104,7 @@ function integrate(b, h, damp) {
 function quadDrag(b, h, q, above) {
   if (q <= 0) return;
   const v = velocity(b, h);
-  const s = Math.hypot(v.x, v.y);
+  const s = hyp(v.x, v.y);
   if (s <= above) return;
   const over = s - above;
   const a = (q * over * over) / b.m;
@@ -115,7 +116,7 @@ function quadDrag(b, h, q, above) {
 function maxLength(a, b, rest, k = 1) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const d = Math.hypot(dx, dy);
+  const d = hyp(dx, dy);
   if (d <= rest || d === 0) return;
   const wsum = a.im + b.im;
   if (wsum === 0) return;
@@ -130,7 +131,7 @@ function maxLength(a, b, rest, k = 1) {
 function contact(a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const d = Math.hypot(dx, dy);
+  const d = hyp(dx, dy);
   const pen = a.r + b.r - d;
   if (pen <= 0) return null;
   if (d === 0) return { nx: 1, ny: 0, pen };
@@ -249,7 +250,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
       if (sp.stun > 0) continue;
       const rx = sp.head.x - sp.cx;
       const ry = sp.head.y - sp.cy;
-      const r = Math.hypot(rx, ry) || 1;
+      const r = hyp(rx, ry) || 1;
       const tx = -ry / r;
       const ty = rx / r;
       const v = velocity(sp.head, h);
@@ -273,7 +274,7 @@ export function step(w, input, dt = 1 / w.p.hz) {
         const c = STATIC(sp.cx, sp.cy, 0);
         const dx = sp.head.x - c.x;
         const dy = sp.head.y - c.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = hyp(dx, dy) || 1;
         sp.head.x = c.x + (dx / d) * p.spinnerArm;
         sp.head.y = c.y + (dy / d) * p.spinnerArm;
       }

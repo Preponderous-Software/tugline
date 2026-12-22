@@ -6,6 +6,8 @@
 // p.wellAccelMax so a body skimming the core never gets flung. r (the well's radius) is the
 // softening length, so the pull peaks smoothly at the core instead of blowing up.
 
+import { hyp } from './detmath.js';
+
 /** One well per arena: a dead reactor core off to the lower right, between two hulks. */
 export const WELL_SPOTS = [{ x: 13, y: 9, strength: 1, radius: 1.6 }];
 
@@ -39,7 +41,7 @@ export function gravityAccel(w, x, y, out = { x: 0, y: 0 }) {
     out.y += (dy / d) * a;
   }
   // Two overlapping wells could add past the cap; clamp the total too.
-  const m = Math.hypot(out.x, out.y);
+  const m = hyp(out.x, out.y);
   if (m > cap) {
     out.x *= cap / m;
     out.y *= cap / m;

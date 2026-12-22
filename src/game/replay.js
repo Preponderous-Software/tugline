@@ -10,7 +10,7 @@ import { createWorld, step } from '../sim/world.js';
 import { createRun, startRun, pickUpgrade, continueEndless, abandonRun } from './run.js';
 
 export const REPLAY_VERSION = 1; // the file format
-export const SIM_VERSION = 1; // the physics and rules: bump on any change that alters a run
+export const SIM_VERSION = 2; // the physics and rules: bump on any change that alters a run
 export const MAX_REPLAY_BYTES = 2 * 1024 * 1024; // a saved replay file; real ones are far smaller
 const MAX_TICKS = 120 * 60 * 60 * 2; // two hours of play: a bound on what a hand-edited file can ask for
 const ACTIONS = ['pick', 'continue', 'abandon'];

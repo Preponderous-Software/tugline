@@ -5,6 +5,7 @@
 // Pure logic (no DOM, no Math.random): the seed decides spawn spots and upgrade offers.
 import { applyParam, kit } from '../sim/world.js';
 import { installEnemies, spawnEnemy, addTwinHead } from '../sim/enemies.js';
+import { sin, cos, atan2 } from '../sim/detmath.js';
 
 /** Wave mixes. The last one is the boss wave. */
 export const WAVES = [
@@ -286,10 +287,10 @@ function beginWave(w, run, n) {
 
 function spawnAtEdge(w, run, type) {
   const s = w.ship;
-  const a = Math.atan2(s.y, s.x) + Math.PI + (run.spawnRng() - 0.5) * 2.2;
+  const a = atan2(s.y, s.x) + Math.PI + (run.spawnRng() - 0.5) * 2.2;
   const R = w.p.arenaRadius - 2.5;
   const hpMul = (type === 'boss' ? run.spec.bossHpMul : run.spec.hpMul) * (run.quick ? 0.35 : 1);
-  return spawnEnemy(w, type, Math.cos(a) * R, Math.sin(a) * R, { hpMul });
+  return spawnEnemy(w, type, cos(a) * R, sin(a) * R, { hpMul });
 }
 
 export function tickRun(w, dt) {
