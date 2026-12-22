@@ -234,3 +234,13 @@ test('the sandbox is untouched: no versus state without installVersus', () => {
   assert.equal(w.versus, undefined);
   assert.equal(w.dummies.length, 5);
 });
+
+test('versus pads: mouse + one pad gives the pad to player 2; a player 1 already on a pad keeps the first', async () => {
+  const { versusPadRoles } = await import('../src/input.js');
+  assert.deepEqual(versusPadRoles([], false), { p1: null, p2: null });
+  assert.deepEqual(versusPadRoles([0], false), { p1: null, p2: 0 });
+  assert.deepEqual(versusPadRoles([0], true), { p1: 0, p2: null });
+  assert.deepEqual(versusPadRoles([0, 1], true), { p1: 0, p2: 1 });
+  assert.deepEqual(versusPadRoles([0, 1], false), { p1: null, p2: 0 });
+  assert.deepEqual(versusPadRoles([2, 3], true), { p1: 2, p2: 3 }); // browsers can leave gaps in the pad slots
+});

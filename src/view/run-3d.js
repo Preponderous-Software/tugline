@@ -208,7 +208,50 @@ export function createRunMeshes(scene) {
     return bi;
   }
 
+  // The ghost: your best run today as pale, see-through meshes (tug, head, chain beads) with a faint
+  // outline on the tug and head so they are easy to pick out, built on first use.
+  let gh = null;
+  function buildGhost() {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.34, depthWrite: false });
+    const rimMat = new THREE.LineBasicMaterial({ color: 0xdcefff, transparent: true, opacity: 0.7, depthWrite: false });
+    const rim = (mesh) => mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), rimMat));
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.6, 1.3), mat));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.9), mat);
+    cab.position.set(-0.45, 0.5, 0);
+    root.add(cab);
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), mat);
+    const beads3 = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 8, 6), mat, 40);
+    beads3.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    beads3.frustumCulled = false;
+    beads3.count = 0;
+    for (const m of [...root.children, head]) rim(m);
+    scene.add(root, head, beads3);
+    return { root, head, beads: beads3 };
+  }
+
+  function updateGhost(world, dt) {
+    const g = world.ghost;
+    if (!g || world.ghostHidden) {
+      if (gh) gh.root.visible = gh.head.visible = gh.beads.visible = false;
+      return;
+    }
+    if (!gh) gh = buildGhost();
+    gh.root.visible = gh.head.visible = gh.beads.visible = true;
+    const gw = g.world;
+    const s = gw.ship;
+    gh.root.position.set(s.x, 0, s.y);
+    const th = s.thrust || { x: 0, y: 0 };
+    if (Math.hypot(th.x, th.y) > 1) gh.root.rotation.y = Math.atan2(-th.y, th.x);
+    gh.head.position.set(gw.head.x, 0.3, gw.head.y);
+    gh.head.scale.setScalar(gw.head.r);
+    gh.head.rotation.y += dt * 2;
+    gh.beads.count = addBeads(gw.nodes, 0, gh.beads, 40);
+    gh.beads.instanceMatrix.needsUpdate = true;
+  }
+
   function update(world, fx, dt) {
+    updateGhost(world, dt);
     const enemies = world.enemies || [];
     frame++;
     let bi = 0;

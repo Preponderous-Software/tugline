@@ -203,3 +203,27 @@ export function drawVersusBodies(ctx, world, fx, X, Y, u) {
     ctx.stroke();
   }
 }
+
+const GHOST = { hull: 'rgba(190,225,255,0.22)', rim: 'rgba(200,235,255,0.4)', chain: 'rgba(190,225,255,0.3)' };
+
+/** The ghost: your best run today, faint and cool-tinted (tug, chain, head only). No-op without one. */
+export function drawGhostBodies(ctx, world, X, Y, u) {
+  const g = world.ghost;
+  if (!g || world.ghostHidden) return;
+  const gw = g.world;
+  const s = gw.ship;
+  ctx.save();
+  chain(ctx, gw.nodes, X, Y, GHOST.chain, 2);
+  ctx.fillStyle = GHOST.hull;
+  ctx.strokeStyle = GHOST.rim;
+  ctx.lineWidth = 1.5;
+  circle(ctx, X(gw.head.x), Y(gw.head.y), gw.head.r * u);
+  ctx.fill();
+  ctx.stroke();
+  const th = s.thrust || { x: 0, y: 0 };
+  ctx.translate(X(s.x), Y(s.y));
+  ctx.rotate(Math.atan2(th.y, th.x));
+  ctx.fillRect(-0.95 * u, -0.65 * u, 1.9 * u, 1.3 * u);
+  ctx.strokeRect(-0.95 * u, -0.65 * u, 1.9 * u, 1.3 * u);
+  ctx.restore();
+}

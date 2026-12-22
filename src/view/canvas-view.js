@@ -3,7 +3,7 @@ import { heat } from '../fx.js';
 import { wreckBlink } from '../sim/debris.js';
 import { KILLCAM } from '../killcam.js';
 import { versusFrame } from '../sim/versus.js';
-import { drawRunBodies, drawVersusBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
+import { drawRunBodies, drawVersusBodies, drawGhostBodies } from './run-2d.js'; // run mode: enemies, shots, twin head
 
 /** A pre-rendered radial glow in one colour, drawn scaled with drawImage (no per-frame gradients). */
 function glowSprite(r, g, b) {
@@ -168,6 +168,7 @@ export function createCanvasView(container) {
     }
     drawRunBodies(ctx, world, fx, X, Y, cam.ppm); // run mode only; no-op in the sandbox
     drawVersusBodies(ctx, world, fx, X, Y, cam.ppm); // versus only: player 2 and its chain
+    drawGhostBodies(ctx, world, X, Y, cam.ppm); // the best run today, faint
 
 
     // Trail: a glowing ribbon, a wide dim pass then a hot thin core, added onto the scene.
