@@ -2,6 +2,8 @@
 // The game pauses while it is open. It shows the controls for the input the player is
 // actually using and a key to what things in the arena are.
 
+import { boardUrl } from './board-client.js';
+
 const CONTROLS = {
   mouse: [
     ['Move the mouse', 'fly: the tug pulls toward the aim ring'],
@@ -29,6 +31,8 @@ const CONTROLS = {
     ['Back', 'menu, or press twice to end a run'],
   ],
 };
+
+const BOARD = ['Submit to board', "on a daily run's results: 3 initials put it on today's board, listed on the menu"];
 
 // Versus is the same for every input: player 1 keeps the controls above, player 2 gets these.
 const REPLAYS = [
@@ -77,7 +81,7 @@ export function createHelp(root, chip, { getMode, onToggle }) {
       <h3>Versus</h3>
       <dl class="versus">${VERSUS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>Replays and ghosts</h3>
-      <dl class="replays">${REPLAYS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <dl class="replays">${(boardUrl() ? [...REPLAYS, BOARD] : REPLAYS).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>What you're looking at</h3>
       <ul class="key">${KEY.map(([c, t]) => `<li><span class="sw" style="background:${c}"></span>${t}</li>`).join('')}</ul>
       <p class="tip">Tip: reel in mid-swing to spin the head faster, like a skater pulling in their arms.</p>

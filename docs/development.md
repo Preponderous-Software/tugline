@@ -19,6 +19,7 @@ URL parameters:
 | `?seed=anything` | Set the run's seed instead of today's date |
 | `?quick=1` | Every wave is a single weak enemy. Scores go in separate tables. |
 | `?tune=1` | Show the Tune chip and panel |
+| `?board=http://127.0.0.1:8787` | Use a daily board at that address (see [Daily board](#daily-board)) |
 
 The Tune panel has live sliders for the physics, including the gravity well's pull (0 switches it off). **Copy values** puts them on the clipboard as JSON. The values are saved in the browser and applied to the sandbox, but only while `?tune` is in the URL; without it they stay stored and unused. A run always starts from the standard numbers.
 
@@ -46,6 +47,7 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 - **Tune by gamepad** (with `?tune`): a faked pad's d-pad moves the focus ring between sliders, left/right adjusts and repeats while held, Start still opens How to play, B closes the panel.
 - **Versus** (both views): key 4 starts it, W A S D flies player 2, a fixture ends three rounds and the results screen offers Rematch.
 - **Keep going:** a fixture wins a quick run; carry on by key, gamepad and touch, and check which table each result lands in.
+- **Daily board:** starts `board/server.mjs` itself, submits a short daily run and reads the list back; nothing of it shows without `?board=`.
 
 It doesn't measure frame rate on a real device: headless runs use software GL.
 
@@ -73,6 +75,16 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
 - `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
 - `src/killcam.js`: the slow-motion lean on a wave's finishing kill. `main.js` feeds the fixed-step sim `dt × scale` and holds the cards and results screen until it ends; the views take its `{ k, x, y }` as an extra `render` argument.
 - `src/music.js`: generated swing music on the same master gain as `audio.js`, so mute covers it. `intensity()` is the pure mapping from head speed, recent hits, run phase and boss to layer levels; the rest schedules notes a little ahead on a timer.
+
+## Daily board
+
+`board/` is a separate service that re-simulates a submitted run with `src/sim` and `src/game` and keeps its own score. It has no dependencies; `test/board.test.js` covers it, and `board/README.md` has the endpoints, limits and deploy steps. It is not deployed, and the arcade upload leaves it out. A change to the sim needs the board redeployed too.
+
+The game's side is `src/ui/board-client.js`: the results screen's **Submit to board** and the start screen's **Today's board**. Both are hidden while there is no board address, which is the case now (`BOARD_URL` there is empty). To try them locally, start the board, serve the game from `127.0.0.1` (the board's default CORS list allows any port there) and open it with `?board=http://127.0.0.1:8787`. A `?board=` address wins over `BOARD_URL`; only http(s) addresses count.
+
+```sh
+node board/server.mjs    # http://127.0.0.1:8787
+```
 
 ## Starting numbers (ship radius = 1 m)
 
