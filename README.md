@@ -63,22 +63,34 @@ A run is 8 waves in the debris belt, then a boss.
 
 ### Versus
 
-Two players, one screen, best of 5. Player 1 flies as usual (mouse, touch or the first gamepad). Player 2 flies a blue tug with its own chain and head, on a second gamepad or the keyboard.
+Two players, one screen, best of 5. Player 1 flies as usual (mouse, touch or a gamepad). Player 2 flies a blue tug with its own chain and head, on a gamepad or the keyboard. Gamepads: if player 1 is already on a pad when the match starts, they keep the first one and player 2 gets the second; otherwise player 2 gets the first pad, so a mouse and one pad is enough for two players.
 
 | Player 2 | Fly | Reel in | Reel out |
 |---|---|---|---|
 | Keyboard | **W A S D** | **Q** | **E** |
-| Second gamepad | Left stick | RT | LT |
+| Gamepad | Left stick | RT | LT |
 
 - **Hits** use the same speed-and-mass rule both ways: a slow bump does nothing, a fast head hurts. Heads that clash above the parry speed bounce off and stun both tugs.
 - **Rounds:** each tug has 100 hp, shown as the ring around it, and no regeneration. A round ends when one tug is lost; a short banner shows the score. The first to win 3 rounds takes the match, then the results screen offers **Rematch** or **Menu**. If both tugs are lost in the same instant the round is replayed.
 - **The arena:** no salvage, no upgrades. The gravity well sits in the middle so neither side gets it. The camera keeps both tugs in frame and zooms out as they separate.
-- Help and pause work as always. Player 2 has no Grab, since there is no salvage to grab.
+- **The camera keeps both tugs in frame** up to its widest zoom; past that (on a portrait phone, say) an arrow at the edge of the screen, in the tug's colour, points at it.
+- **Menu mid-match asks first:** the first click (or Back) shows "Leave match?", the second leaves.
+- Help and pause work as always. Player 2 has no Grab, since there is no salvage to grab. Player 2 has no touch controls yet: on a phone, player 2 needs a gamepad or a keyboard.
+
+### Replays and ghosts
+
+- **Watch replay** (results screen): the whole run plays again by itself, with its upgrade picks. **F** cycles 1x, 2x and 4x speed; **Exit replay** goes back to the results, and so does the end of the run.
+- **Save replay** (under the results): downloads the run as a small JSON file, `tugline-<seed>-<score>.json`.
+- **Open replay** (start screen): plays a saved file the same way and returns to the start screen when it ends or on **Exit replay**. Files over 2 MB, damaged ones and ones from another replay version are refused with a message.
+- **Ghost:** a daily run (same seed, not Endless) saves its replay when it beats the stored best (one ghost is kept, for the latest seed). The next run on that seed shows that run as a faint pale-blue tug, chain and head, in step with your own clock, so you can race your best. **G** hides or shows it. The start card shows the score to beat.
+- Replays are exact: they store the inputs, not the video, so a run is about 60 KB at most, and they stay in your browser (local storage) unless you save one to a file.
+- **Checking a score:** `node tools/verify-run.mjs <replay.json>` plays a saved file again without a browser and says whether it reaches the score written in it (exit code 1 if not).
 
 ### Settings
 
 - **2D / 3D** (corner button): 3D is the default. The 2D view is a full fallback that never downloads three.js. The game remembers your choice and switches to 2D if WebGL won't start.
 - **Sound** (speaker button in the corner, or **M**): on or off, for the impact sounds and the swing music (a soft pad that builds a pulse, percussion and an arpeggio as the head swings faster and hits chain, and goes quiet on menus and cards). The game remembers your choice.
+- **Reduced motion:** with the system's reduce-motion setting on, the screen doesn't shake and the kill cam doesn't lean or zoom (the slow motion stays).
 
 ## Run it locally
 

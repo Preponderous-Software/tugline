@@ -2,8 +2,9 @@ import { createWorld, step, applyParam } from './sim/world.js';
 import { createFx, onEvent as fxEvent, update as fxUpdate } from './fx.js';
 import { unlockAudio, playEvent, isMuted } from './audio.js';
 import { createMusic } from './music.js';
-import { createInput, createPlayer2Input } from './input.js';
+import { createInput, createPlayer2Input, versusPadRoles } from './input.js';
 import { stepVersus } from './sim/versus.js';
+import { quantize, applyAction } from './game/replay.js';
 import { createKillCam, finisher, waveDone } from './killcam.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
@@ -31,6 +32,13 @@ function sandboxWorld() {
 }
 let world = sandboxWorld();
 const fx = createFx();
+const IDLE = { ox: 0, oy: 0, reel: 0, grab: false };
+const SKIP_TICKS = 600; // per frame, while a replay hurries to its Keep going
+// Reduced motion (an OS setting): no screen shake and no kill-cam lean or zoom. Slow motion, hitstop
+// and the letterbox bars stay, since none of them moves the camera.
+const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let calm = calmQuery.matches;
+calmQuery.addEventListener?.('change', (e) => (calm = e.matches));
 const killCam = createKillCam();
 let lastBars = '0.00';
 let held = []; // run-UI events (wave cleared, run over) waiting for the kill cam to finish
@@ -53,7 +61,7 @@ let runUi = null;
 const input = createInput(stage, {
   initialMode: touchFirst ? 'touch' : 'mouse', // phones read touch wording before the first drag
   blocked: () => !!(help?.isOpen || runUi?.menuOpen),
-  padSkip: (i) => !!world.versus && i === 1, // versus: the second pad is player 2's
+  padSkip: (i) => !!world.versus && i !== padRoles().p1, // versus: only player 1's own pad steers player 1
   screenToWorld: (sx, sy) => view?.screenToWorld(sx, sy) ?? null,
   onFirstInput: unlockAudio,
   onModeChange: (m) => {
@@ -63,7 +71,19 @@ const input = createInput(stage, {
 });
 input.bindReelButton(document.getElementById('reel-in'), 1);
 input.bindReelButton(document.getElementById('reel-out'), -1);
-const input2 = createPlayer2Input(); // versus only: pad 1, or WASD + Q/E
+const input2 = createPlayer2Input(); // versus only: a gamepad (see padRoles), or WASD + Q/E
+// Versus pad owners, settled when a match's world first asks: player 1 keeps a pad only if they were on one.
+let rolesFor = null;
+let p1OnPad = false;
+function padRoles() {
+  if (!world.versus) return { p1: null, p2: null };
+  if (rolesFor !== world.versus) {
+    rolesFor = world.versus;
+    p1OnPad = input.state.mode === 'pad';
+  }
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected).map((p) => p.index) : [];
+  return versusPadRoles(pads, p1OnPad);
+}
 const grabBtn = document.getElementById('grab-btn');
 input.bindGrabButton(grabBtn); // GRAB HOOK
 /** The touch Grab button names what a tap will do now, and lights up when salvage is in reach. */
@@ -154,17 +174,30 @@ function frame(now) {
   last = now;
   // Kill cam: slow motion feeds the fixed-step sim less time; it waits out any hitstop first.
   const cine = help.isOpen ? killCam.update(0, true) : killCam.update(dt, world.hitstop > 0);
-  if (!help.isOpen) acc += dt * cine.scale; // paused while How to play is open
+  if (!help.isOpen) acc += dt * cine.scale * (world.replaySpeed || 1); // paused while How to play is open
   const tick = 1 / world.p.hz;
+  // A replay of a won run that kept going: hurry past the wait on the results screen.
+  const skip = !help.isOpen && world.run?.phase === 'over' && !!world.replay?.continuing;
+  if (skip) acc = SKIP_TICKS * tick;
   let n = 0;
-  while (acc >= tick && n < 8) {
-    const in1 = input.read(world.ship, world.p.offsetMax);
-    if (world.versus) stepVersus(world, in1, input2.read(world.p.offsetMax), tick);
-    else step(world, in1, tick);
+  const cap = skip ? SKIP_TICKS + 1 : 8 * (world.replaySpeed || 1); // a fast-forwarded replay needs more ticks per frame
+  while (acc >= tick && n < cap) {
+    // Live input is snapped to the replay grid, so a recording holds exactly what the sim was given.
+    const live = quantize(input.read(world.ship, world.p.offsetMax));
+    const rp = world.replay; // watching a recorded run: its inputs and picks drive the world
+    if (rp) for (const a of rp.due()) applyAction(world, a);
+    const in1 = rp ? rp.next() || IDLE : live;
+    if (world.versus) stepVersus(world, in1, input2.read(world.p.offsetMax, padRoles().p2), tick);
+    else {
+      world.rec?.input(in1);
+      step(world, in1, tick);
+      world.ghost?.step(); // the best run today, on its own clock
+    }
     acc -= tick;
     n++;
+    if (skip && world.run.phase !== 'over') acc = 0; // kept going: back to normal speed
   }
-  if (n === 8) acc = 0;
+  if (n >= cap) acc = 0;
   const fin = world.run || world.versus ? finisher(world.events, waveDone(world)) : null;
   if (fin) killCam.trigger(fin.x, fin.y);
   for (const e of world.events) {
@@ -183,8 +216,9 @@ function frame(now) {
   }
   fxUpdate(fx, world, dt * cine.scale); // sparks and debris slow down too...
   fx.trauma = Math.max(0, fx.trauma - dt * (1 - cine.scale) * 1.6); // ...but shake keeps its real-time decay
+  fx.calm = calm;
   if (view) {
-    view.render(world, fx, dt, cine);
+    view.render(world, fx, dt, calm ? { ...cine, k: 0 } : cine);
     const bars = cine.k.toFixed(2);
     if (bars !== lastBars) app.style.setProperty('--killcam', (lastBars = bars));
     hud.update(dt, view, input, world);

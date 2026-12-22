@@ -49,6 +49,8 @@ CI uses Node 22. The browser playtest needs Playwright and Chromium: `npm instal
 
 It doesn't measure frame rate on a real device: headless runs use software GL.
 
+`node tools/verify-run.mjs <replay.json>` re-simulates a replay saved with **Save replay** and reports whether it reaches the score written in the file (exit code 1 if not, 2 if the file is not a usable replay).
+
 `node tools/run-bot.mjs [seed] [quick]` runs a crude bot through a whole run and prints how each wave went. The bot never reels in and usually dies partway through, so don't read its results as balance data.
 
 ## Code layout
@@ -63,8 +65,9 @@ It doesn't measure frame rate on a real device: headless runs use software GL.
   - `enemies.js`: enemy bodies, AI and contacts.
   - `versus.js`: couch versus. A world plugin like the enemies: player 2 is a rival-style tug with its own chain, steered by input instead of AI, plus the rounds (best of 5), the camera frame and `stepVersus`, which takes both players' inputs. The world still has one `w.ship`.
 - `src/game/run.js`: waves, upgrades, seeds and the score table, as pure logic. A run plugs into the world through `world.plugins`, which is empty in the sandbox.
+- `src/game/replay.js`: record a run's inputs and picks, play them back (Watch replay, the ghost, saved files), and check a saved file (`parseReplay`).
 - `src/view/`: two views of the same flat world, `three-view.js` (the world lies on the y = 0 plane) and `canvas-view.js`, plus `run-2d.js` and `run-3d.js` for the enemies and versus player 2. In versus both views follow the middle of the two tugs and back off as they separate (`versusFrame`).
-- `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `createPlayer2Input` reads versus player 2 (pad index 1, or W A S D and Q / E); player 1 skips pad 1 while a versus world is up. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
+- `src/input.js`: mouse, keyboard, touch and gamepad all reduce to one `{ ox, oy, reel, grab }`. `createPlayer2Input` reads versus player 2 (a gamepad, or W A S D and Q / E). `versusPadRoles` decides who owns which pad when a match starts (player 1 keeps the first pad only if already on one); main.js passes player 2's pad index to `read()`, and player 1 skips every pad but its own while a versus world is up. `grab` is true once per press. The engine is a spring with a force cap: every device sets an offset, and the tug flies toward the point that far from itself.
 - `src/ui/`: HUD, Tune panel, How to play (`help.js`), the coach line (`coach.js`), the owned-upgrades strip (`upgrades.js`) and the run screens (`run-ui.js`, `run-ui.css`).
 - `src/fx.js` and `src/audio.js`: render-only effects and generated sounds.
 - `src/killcam.js`: the slow-motion lean on a wave's finishing kill. `main.js` feeds the fixed-step sim `dt × scale` and holds the cards and results screen until it ends; the views take its `{ k, x, y }` as an extra `render` argument.

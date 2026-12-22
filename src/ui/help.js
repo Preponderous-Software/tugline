@@ -31,12 +31,19 @@ const CONTROLS = {
 };
 
 // Versus is the same for every input: player 1 keeps the controls above, player 2 gets these.
+const REPLAYS = [
+  ['Watch replay', 'on the results screen: the whole run again, by itself. Exit replay goes back to the results'],
+  ['F', 'while watching: speed 1x, 2x, 4x'],
+  ['Save replay', 'on the results screen: keep the run as a small file you can send to someone'],
+  ['Open replay', 'on the menu: watch a saved replay file. It comes back to the menu when it ends'],
+  ['G', 'show or hide the ghost: a pale tug that replays your best run today alongside you'],
+];
+
 const VERSUS = [
-  ['4 on the menu', 'Versus: two players on one screen, best of 5. Knock the other tug out with your head.'],
-  ['Player 1', 'the controls above (mouse, touch or the first pad)'],
-  ['Player 2: second pad', 'left stick to fly, RT / LT to reel in / let out'],
-  ['Player 2: keyboard', 'W A S D to fly, Q to reel in, E to let out'],
-  ['Arrows at the edge', 'point at a tug that is off screen (orange P1, blue P2)'],
+  ['4 on the menu', 'two players on one screen, best of 5: knock the other tug out with your head. Player 1 keeps the controls above'],
+  ['P2: gamepad', 'left stick to fly, RT / LT to reel in / let out. Player 2 gets the first pad, or the second one if player 1 is playing on a pad'],
+  ['P2: keyboard', 'W A S D to fly, Q to reel in, E to let out'],
+  ['Edge arrows', 'point at a tug that is off screen (orange P1, blue P2)'],
 ];
 
 const KEY = [
@@ -69,6 +76,8 @@ export function createHelp(root, chip, { getMode, onToggle }) {
       <dl>${CONTROLS[mode].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>Versus</h3>
       <dl class="versus">${VERSUS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <h3>Replays and ghosts</h3>
+      <dl class="replays">${REPLAYS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <h3>What you're looking at</h3>
       <ul class="key">${KEY.map(([c, t]) => `<li><span class="sw" style="background:${c}"></span>${t}</li>`).join('')}</ul>
       <p class="tip">Tip: reel in mid-swing to spin the head faster, like a skater pulling in their arms.</p>

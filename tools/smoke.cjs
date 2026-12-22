@@ -9,6 +9,10 @@ const OUT = process.argv[2] || path.join(__dirname, '..', 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
+// Versus and replay waits are on sim time, which runs well behind the clock when software GL draws a
+// few frames a second on a busy machine.
+const SLOW = 120000;
+
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -826,7 +830,7 @@ async function grabFlow(page, label, shot) {
   for (const view of ['2d', '3d']) {
     const { ctx, page, errors } = await open(browser, BASE + `?view=${view}`, { viewport: { width: 1280, height: 720 } });
     await page.keyboard.press('4');
-    await page.waitForFunction(() => window.__tugline.world.versus?.phase === 'fight', null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__tugline.world.versus?.phase === 'fight', null, { timeout: SLOW });
     check(`versus (${view}): key 4 starts it with two tugs`, await page.evaluate(() => document.body.dataset.game === 'versus' && !!window.__tugline.world.versus.p2));
     const y0 = await page.evaluate(() => window.__tugline.world.versus.p2.y);
     await page.keyboard.down('KeyS');
@@ -863,22 +867,140 @@ async function grabFlow(page, label, shot) {
     if (view === '2d') {
       await page.keyboard.press('h');
       const help = await page.textContent('.help');
-      check('versus: How to play has the Versus and player 2 lines', /Versus/.test(help) && /W A S D to fly, Q to reel in/.test(help) && /second pad/.test(help), help.slice(0, 120));
+      check('versus: How to play has the Versus and player 2 lines', /Versus/.test(help) && /W A S D to fly, Q to reel in/.test(help) && /P2: gamepad/.test(help), help.slice(0, 120));
       await page.keyboard.press('h');
+      await page.waitForSelector('.help', { state: 'hidden', timeout: SLOW });
     }
+    const vsState = () => page.evaluate(() => { const w = window.__tugline.world; return JSON.stringify({ phase: w.versus?.phase, round: w.versus?.round, wins: w.versus?.wins, hp: [w.ship.hp, w.versus?.p2.hp], t: w.t, help: !document.querySelector('.help')?.hidden, game: document.body.dataset.game }); });
     // Three rounds, each ended by emptying player 2's hull.
     for (let r = 0; r < 3; r++) {
-      await page.waitForFunction(() => window.__tugline.world.versus.phase === 'fight', null, { timeout: 15000 });
+      await page.waitForFunction(() => window.__tugline.world.versus.phase === 'fight', null, { timeout: SLOW }).catch(async (e) => {
+        console.log(`DEBUG versus (${view}) round ${r + 1} never reached 'fight': ${await vsState()}`);
+        throw e;
+      });
       await page.evaluate(() => (window.__tugline.world.versus.p2.hp = 0));
-      await page.waitForFunction((n) => window.__tugline.world.versus.wins[0] === n, r + 1, { timeout: 15000 });
+      await page.waitForFunction((n) => window.__tugline.world.versus.wins[0] === n, r + 1, { timeout: SLOW });
     }
-    await page.waitForSelector('#rematch', { state: 'visible', timeout: 15000 });
+    await page.waitForSelector('#rematch', { state: 'visible', timeout: SLOW });
     check(`versus (${view}): the results screen offers Rematch and Menu`, await page.isVisible('#over-menu'));
     await snap(page, { path: path.join(OUT, `versus-over-${view}.png`) });
     await page.keyboard.press('1');
-    await page.waitForFunction(() => window.__tugline.world.versus?.round === 1 && window.__tugline.world.versus.wins[0] === 0, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__tugline.world.versus?.round === 1 && window.__tugline.world.versus.wins[0] === 0, null, { timeout: SLOW });
     check(`versus (${view}): Rematch starts a fresh match`, true);
     check(`versus (${view}): no console errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 8d. Versus with a mouse and one gamepad: the pad is player 2's, and it does not steer player 1.
+  {
+    const { ctx, page, errors } = await open(browser, BASE + '?view=2d', { viewport: { width: 1280, height: 720 } });
+    await page.evaluate(() => {
+      window.__stick = [0, 0];
+      navigator.getGamepads = () => [{ index: 0, connected: true, axes: window.__stick, buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }];
+    });
+    await page.click('#start-versus');
+    await page.waitForFunction(() => window.__tugline.world.versus?.phase === 'fight', null, { timeout: SLOW });
+    const before = await page.evaluate(() => ({ p1: window.__tugline.world.ship.y, p2: window.__tugline.world.versus.p2.y }));
+    await page.evaluate(() => (window.__stick = [0, 1])); // stick down
+    await page.waitForTimeout(700);
+    const after = await page.evaluate(() => ({ p1: window.__tugline.world.ship.y, p2: window.__tugline.world.versus.p2.y, mode: document.body.dataset.mode }));
+    check('versus, mouse + one pad: the pad flies player 2 and leaves player 1 on the mouse', after.p2 - before.p2 > 1 && Math.abs(after.p1 - before.p1) < 1 && after.mode !== 'pad', JSON.stringify({ before, after }));
+    await page.click('#menu-btn');
+    const once = await page.evaluate(() => ({ game: document.body.dataset.game, chip: document.getElementById('menu-btn').textContent }));
+    await page.click('#menu-btn');
+    const twice = await page.evaluate(() => document.body.dataset.game);
+    check('versus: Menu mid-match asks first ("Leave match?"), the second click leaves', once.game === 'versus' && /Leave match\? Click again/.test(once.chip) && twice === 'menu', JSON.stringify({ once, twice }));
+    check('versus, mouse + one pad: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 8e. Replays and ghosts: Watch replay on the results screen, then the ghost on the next run, in both views.
+  for (const view of ['2d', '3d']) {
+    const { ctx, page, errors } = await open(browser, BASE + `?view=${view}&quick=1&seed=ghosttest`, { viewport: { width: 1100, height: 650 } });
+    await page.click('#start-run');
+    await page.waitForTimeout(500);
+    for (let i = 0; i < 30; i++) {
+      const a = i / 3;
+      await page.mouse.move(550 + Math.cos(a) * 200, 325 + Math.sin(a) * 150);
+      await page.waitForTimeout(100);
+    }
+    // Long enough that the replay is still playing after a slow screenshot.
+    await page.waitForFunction(() => window.__tugline.world.t > 8, null, { timeout: SLOW });
+    await endRun(page);
+    await page.waitForSelector('.run-over:not([hidden])', { timeout: SLOW });
+    check(`replay (${view}): Watch replay is on the results screen`, await page.isVisible('#watch'));
+    await page.click('#watch');
+    await page.waitForTimeout(800);
+    const rp = await page.evaluate(() => ({ attr: document.body.dataset.replay, bar: !document.querySelector('.replay-bar').hidden, speed: window.__tugline.world.replaySpeed, chip: document.getElementById('menu-btn').textContent, reel: getComputedStyle(document.querySelector('.reel')).display }));
+    check(`replay (${view}): watching shows the Replay bar and an Exit replay chip, touch buttons hidden`, rp.attr === '1' && rp.bar && rp.speed === 1 && /Exit replay/.test(rp.chip) && rp.reel === 'none', JSON.stringify(rp));
+    await page.keyboard.press('f');
+    const s2 = await page.evaluate(() => window.__tugline.world.replaySpeed);
+    await page.click('.replay-bar .speed');
+    const s4 = await page.evaluate(() => window.__tugline.world.replaySpeed);
+    check(`replay (${view}): F and the speed button cycle 1x, 2x, 4x`, s2 === 2 && s4 === 4, `${s2}, ${s4}`);
+    await page.click('.replay-bar .speed'); // back to 1x for the picture
+    await snap(page, { path: path.join(OUT, `replay-${view}.png`) });
+    await page.waitForSelector('.run-over:not([hidden])', { timeout: SLOW });
+    check(`replay (${view}): it returns to the results by itself`, (await page.evaluate(() => document.body.dataset.replay)) === undefined);
+    await page.click('#watch');
+    await page.waitForTimeout(400);
+    await page.click('#menu-btn');
+    check(`replay (${view}): Exit replay goes back to the results`, await page.evaluate(() => document.body.dataset.replay === undefined && !document.querySelector('.run-over').hidden));
+    // Save replay downloads the log; Open replay on the start screen plays that file and comes back.
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: SLOW }), page.click('#save-replay')]);
+    const saved = path.join(OUT, `saved-replay-${view}.json`);
+    await dl.saveAs(saved);
+    const log = JSON.parse(fs.readFileSync(saved, 'utf8'));
+    check(`save replay (${view}): a JSON file with the version, seed, length and inputs`, /^tugline-ghosttest-\d+\.json$/.test(dl.suggestedFilename()) && log.v === 1 && log.seed === 'ghosttest' && log.n > 100 && typeof log.data === 'string', `${dl.suggestedFilename()} n=${log.n}`);
+    await snap(page, { path: path.join(OUT, `save-replay-${view}.png`) });
+    await page.click('#menu-btn');
+    await page.setInputFiles('#replay-file', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{nope') });
+    // The "Saved" message may still be up: wait for this one.
+    await page.waitForFunction(() => /not valid JSON/.test(document.querySelector('.toast.show')?.textContent || ''), null, { timeout: SLOW });
+    const refused = await page.evaluate(() => ({ text: document.querySelector('.toast').textContent, menu: document.body.dataset.game, z: getComputedStyle(document.querySelector('.toast')).zIndex }));
+    check(`open replay (${view}): a bad file gets a message over the start screen`, /not valid JSON/.test(refused.text) && refused.menu === 'menu' && refused.z === '10', JSON.stringify(refused));
+    await snap(page, { path: path.join(OUT, `open-replay-${view}.png`) });
+    await page.setInputFiles('#replay-file', saved);
+    await page.waitForFunction(() => document.body.dataset.replay === '1', null, { timeout: SLOW });
+    check(`open replay (${view}): the saved file plays`, await page.evaluate((s) => window.__tugline.world.run.seed === s && !document.querySelector('.replay-bar').hidden && document.querySelector('.run-start').hidden, log.seed));
+    await page.keyboard.press('f');
+    await page.keyboard.press('f');
+    await page.waitForSelector('.run-start:not([hidden])', { timeout: 90000 });
+    check(`open replay (${view}): it ends back on the start screen`, await page.evaluate(() => document.body.dataset.replay === undefined && document.body.dataset.game === 'menu' && document.querySelector('.run-over').hidden));
+    await page.setInputFiles('#replay-file', saved);
+    await page.waitForFunction(() => document.body.dataset.replay === '1', null, { timeout: SLOW });
+    await page.click('#menu-btn');
+    // A run that was won and then kept going: the replay carries on past the win instead of leaving.
+    const kept = { ...log, actions: [[log.n - 60, 'continue']] };
+    await page.setInputFiles('#replay-file', { name: 'kept.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(kept)) });
+    await page.waitForFunction(() => document.body.dataset.replay === '1', null, { timeout: SLOW });
+    await page.evaluate(() => {
+      const w = window.__tugline.world;
+      w.run.wave = w.run.waves;
+      w.run.phase = 'fight';
+      w.run.queue = [];
+      for (const e of w.enemies) e.dead = true;
+    });
+    await page.waitForFunction(() => window.__tugline.world.run.continued, null, { timeout: SLOW });
+    const on = await page.evaluate(() => ({ replay: document.body.dataset.replay, phase: window.__tugline.world.run.phase, menu: !document.querySelector('.run-start').hidden }));
+    check(`open replay (${view}): a kept-going run plays on past the win`, on.replay === '1' && on.phase !== 'over' && !on.menu, JSON.stringify(on));
+    await page.click('#menu-btn');
+    check(`open replay (${view}): Exit replay goes back to the start screen`, await page.evaluate(() => document.body.dataset.replay === undefined && !document.querySelector('.run-start').hidden));
+    await page.click('#start-run');
+    await page.waitForTimeout(300);
+    for (let i = 0; i < 20; i++) {
+      const a = i / 3;
+      await page.mouse.move(550 + Math.cos(a) * 200, 325 + Math.sin(a) * 150);
+      await page.waitForTimeout(100);
+    }
+    await page.waitForFunction(() => window.__tugline.world.t > 1.5, null, { timeout: SLOW });
+    const gs = await page.evaluate(() => { const w = window.__tugline.world; return { has: !!w.ghost, hidden: !!w.ghostHidden, gt: w.ghost?.world.t, t: w.t }; });
+    check(`ghost (${view}): the next run on the same seed has a ghost, in step with the clock`, gs.has && !gs.hidden && gs.gt > 1 && Math.abs(gs.gt - gs.t) < 0.25, JSON.stringify(gs));
+    await snap(page, { path: path.join(OUT, `ghost-${view}.png`) });
+    await page.keyboard.press('g');
+    check(`ghost (${view}): G hides it`, await page.evaluate(() => window.__tugline.world.ghostHidden === true));
+    await snap(page, { path: path.join(OUT, `ghost-hidden-${view}.png`) });
+    check(`replay + ghost (${view}): no console errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
 

@@ -121,7 +121,7 @@ export function update(fx, world, dt) {
   }
 
   fx.trauma = Math.max(0, fx.trauma - dt * 1.6);
-  const amp = fx.trauma * fx.trauma * 0.9;
+  const amp = fx.calm ? 0 : fx.trauma * fx.trauma * 0.9; // calm: the player asked for reduced motion
   fx.shake.x = (rand(fx) * 2 - 1) * amp;
   fx.shake.y = (rand(fx) * 2 - 1) * amp;
 

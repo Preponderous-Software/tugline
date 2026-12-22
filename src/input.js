@@ -161,7 +161,7 @@ export function createInput(target, { screenToWorld, onFirstInput, onModeChange,
   function pollPad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {
-      if (!p || !p.connected || padSkip(p.index)) continue; // versus: pad 1 belongs to player 2
+      if (!p || !p.connected || padSkip(p.index)) continue; // versus: player 2's pad
       let x = p.axes[0] || 0;
       let y = p.axes[1] || 0;
       const m = Math.hypot(x, y);
@@ -245,8 +245,9 @@ export function createPlayer2Input() {
   window.addEventListener('blur', clear);
   document.addEventListener('visibilitychange', () => document.hidden && clear());
 
-  function read(offsetMax) {
-    const pad = navigator.getGamepads ? navigator.getGamepads()[1] : null;
+  /** padIndex: which gamepad is player 2's (see versusPadRoles), or null for keyboard only. */
+  function read(offsetMax, padIndex = null) {
+    const pad = padIndex != null && navigator.getGamepads ? navigator.getGamepads()[padIndex] : null;
     let ox = 0;
     let oy = 0;
     let reel = 0;
@@ -275,4 +276,14 @@ export function createPlayer2Input() {
     return { ox, oy, reel: Math.max(-1, Math.min(1, reel)), grab: false }; // no salvage in versus, so nothing to grab
   }
   return { read };
+}
+
+/**
+ * Versus: who gets which gamepad. Player 1 keeps a pad only if they were already on one when the
+ * match began; otherwise the first pad goes to player 2 (mouse + one pad is the usual couch setup).
+ * connected: the indices of the connected pads, in order. Returns { p1, p2 }: a pad index or null.
+ */
+export function versusPadRoles(connected, p1OnPad) {
+  if (p1OnPad) return { p1: connected[0] ?? null, p2: connected[1] ?? null };
+  return { p1: null, p2: connected[0] ?? null };
 }
