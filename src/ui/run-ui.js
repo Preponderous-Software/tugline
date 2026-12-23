@@ -534,6 +534,12 @@ export function createRunUi(root, { getWorld, setWorld, sandboxWorld, hud, contr
   over.addEventListener('input', (e) => {
     const clean = cleanInitials(e.target.value);
     if (e.target.value !== clean) e.target.value = clean;
+    // What was wrong with the initials is no longer so once they are right.
+    const status = e.target.form?.querySelector('p.bad');
+    if (status && validInitials(clean)) {
+      status.textContent = '';
+      status.classList.remove('bad');
+    }
   });
   cards.addEventListener('click', (e) => {
     const c = e.target.closest('.card');
