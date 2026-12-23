@@ -160,6 +160,14 @@ body[data-mode='touch'] .big { padding-left: 18px; }
   .board-today li { padding: 1px 8px; font-size: 13px; }
 }
 
+/* The smallest phones (320x568) with today's board on the menu: the top three, and no tag line. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .run-start:has(.board-today:not([hidden])) .tag { display: none; }
+  .run-start:has(.board-today:not([hidden])) .big { min-height: 56px; padding-top: 5px; padding-bottom: 5px; }
+  .run-start .best-line:empty { display: none; }
+  .board-today li:nth-child(n + 4) { display: none; }
+}
+
 /* A phone on its side: everything shorter, so titles aren't cut off and the arena shows above the cards. */
 @media (max-height: 500px) and (min-width: 641px) {
   .run-screen { gap: 6px; padding-top: max(60px, env(safe-area-inset-top)); padding-bottom: 12px; }
