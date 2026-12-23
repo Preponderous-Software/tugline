@@ -6,6 +6,7 @@ import { createInput, createPlayer2Input, versusPadRoles } from './input.js';
 import { stepVersus } from './sim/versus.js';
 import { quantize, applyAction } from './game/replay.js';
 import { createKillCam, finisher, waveDone } from './killcam.js';
+import { watchReached } from './reached.js';
 import { createHud } from './ui/hud.js';
 import { createTunePanel, loadTune } from './ui/tune.js';
 import { createCanvasView } from './view/canvas-view.js';
@@ -209,6 +210,7 @@ function frame(now) {
     if (killCam.active && (e.type === 'cleared' || e.type === 'over')) held.push(e);
     else runUi.onEvent(e); // run mode
   }
+  watchReached(world, world.events);
   world.events.length = 0;
   if (held.length && !killCam.active) {
     for (const e of held) runUi.onEvent(e);
