@@ -534,7 +534,12 @@ async function grabFlow(page, label, shot) {
     const sb = await page.evaluate(() => ({ dummies: window.__tugline.world.dummies.length, run: !!window.__tugline.world.run, regen: window.__tugline.world.p.shipRegen, game: document.body.dataset.game }));
     check('run: Sandbox after a run restores the practice arena', sb.dummies === 5 && !sb.run && sb.regen > 0 && sb.game === 'sandbox', JSON.stringify(sb));
     const h0 = (await stats(page)).hits;
-    await circleMouse(page, 8);
+    // Circle until a hit lands, budgeted in game time like the 2D check: a loaded machine runs the sim slower.
+    const simNow = () => page.evaluate(() => window.__tugline.world.t);
+    const sb0 = await simNow();
+    const sbWall = Date.now() + 180000;
+    do await circleMouse(page, 4);
+    while ((await stats(page)).hits <= h0 && (await simNow()) - sb0 < 30 && Date.now() < sbWall);
     const h1 = (await stats(page)).hits;
     check('run: the sandbox still lands hits afterwards', h1 > h0, `hits ${h0} -> ${h1}`);
     check('run: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
