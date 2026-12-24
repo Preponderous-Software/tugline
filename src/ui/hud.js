@@ -27,6 +27,12 @@ export function keepBelow(el, selectors, ink = el) {
 
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** Whether the placed tag `t` reads `name` within two tag heights of `box`, above or below. */
+export function repeats(box, name, t) {
+  const reach = 2 * (box.bottom - box.top);
+  return t.name === name && box.left < t.right && box.right > t.left && box.top - reach < t.bottom && box.bottom + reach > t.top;
+}
+
 export function createHud(root) {
   const layer = document.createElement('div');
   layer.className = 'hud';
@@ -197,7 +203,8 @@ export function createHud(root) {
       const w = el.offsetWidth;
       const box = { left: at.sx - w / 2 - 3, right: at.sx + w / 2 + 3, top: at.sy, bottom: at.sy + el.offsetHeight + 2 };
       // Salvage keeps off everything already placed; other tags only off other tags.
-      const blocker = () => taken.find((t) => (o.salvage || !t.hull) && overlaps(box, t));
+      // A second salvage tag with the same words close by says nothing new: the first one speaks for both.
+      const blocker = () => taken.find((t) => (o.salvage || !t.hull) && (overlaps(box, t) || (o.salvage && repeats(box, o.name, t))));
       let t = blocker();
       // Enemy and hulk tags step down past each other (twice at most, so a tag stays near its owner);
       // a tag that still collides is left out, and the nearer one (placed first) keeps its name.
@@ -209,7 +216,7 @@ export function createHud(root) {
       el.style.visibility = show ? '' : 'hidden';
       el.style.transform = `translate(${at.sx}px, ${box.top}px) translate(-50%, 0)`;
       if (!show) continue;
-      taken.push(box);
+      taken.push({ ...box, name: o.name });
       slots--;
       if (o.salvage) salvageLeft--;
     }
